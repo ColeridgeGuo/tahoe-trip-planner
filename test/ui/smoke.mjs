@@ -1,0 +1,125 @@
+// Opens the page in a real browser and walks every tab of every destination, in both languages, on a quiet
+// day and in a storm, failing on any script error or empty tab. The unit tests cover the decisions; this
+// covers js/app.js, where one slip in a template leaves a blank page.
+// Run: node test/ui/smoke.mjs   (needs Playwright with Chromium; CI installs it, see .github/workflows/test.yml)
+// Nothing leaves the machine: the site's files are answered from disk, the data from fixtures built here, and
+// every other request (map tiles, cameras, Caltrans) is refused.
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { DESTINATIONS } from '../../js/config.js';
+import { makeData, chainRow } from '../helpers.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = new URL('../../', import.meta.url);
+const SITE = 'https://tahoe.test/';
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
+const H = 36e5;
+const TABS = ['verdict', 'weather', 'roads', 'wear', 'resort', 'list'];
+
+// A data file as the fetch script writes it, starting at the current hour. `storm` fills in everything that
+// only shows in bad weather: snow, chain control, a closure, an incident, an alert, signs, a thaw and rain.
+function fixture(dest, storm) {
+  const now = Date.now();
+  const t0 = Math.floor(now / H) * H;
+  const r = dest.route;
+  const d = makeData({}, r);
+  Object.assign(d, { generatedAt: now, t0 });
+  for (const k of Object.keys(d.status)) d.status[k].at = now;
+  for (const p of r.points) Object.assign(d.weather[p.id], { at: now, office: 'STO', updated: new Date(now).toISOString(), elevM: p.role === 'resort' ? 2600 : 1500, snowPast: new Array(72).fill(0), tempPast: new Array(72).fill(3), qpfPast: new Array(72).fill(0) });
+  d.chain = d.chain.map((c, i) => ({ ...c, lat: r.points[3].lat + i * 0.01, lon: r.points[3].lon + i * 0.01, desc: '', at: 'now', elevFt: 6000 }));
+  d.status.signs = { ok: true, at: now };
+  d.signs = [{ hw: r.highway, dir: r.outboundDir, name: 'Test sign', place: 'Somewhere', lat: r.points[2].lat, lon: r.points[2].lon, pages: [['DO NOT DRINK', 'AND DRIVE']] }];
+  d.status.snotel = { ok: true, at: now };
+  d.snotel = { at: now, stations: (dest.resort.snotel || []).map((s) => ({ id: s.id, at: now, depth: 500, d24: 50, d48: 80, water24: 5, temp: -2 })) };
+  d.cams = [{ name: 'Test cam', place: 'Somewhere', lat: r.points[3].lat, lon: r.points[3].lon, elevFt: 6000, img: 'https://cams.test/a.jpg', stream: '' }];
+  if (dest.driveTimes === 'tomtom') {
+    const pts = (n, step) => Array.from({ length: n }, (_, i) => ({ ms: t0 + H + i * step * H, sec: 13500 + (i % 5) * 300, noTrafficSec: 13000, stops: null, at: now }));
+    const one = { sec: 13800, noTrafficSec: 13000, historicSec: 13500, km: 335, legs: [], stops: null };
+    d.drive = { at: now, out: one, back: one, hourlyAt: now, hourly: { out: pts(24, 1), back: pts(24, 1) }, longAt: now, long: { out: pts(70, 2).map((x) => ({ ...x, ms: x.ms + 24 * H })), back: pts(70, 2).map((x) => ({ ...x, ms: x.ms + 24 * H })) } };
+    d.status.drive = { ok: true, at: now };
+    d.tomtom = { day: '2026-11-29', n: 70, month: '2026-11', monthN: 16500, from: '2026-11-18', quota: 20000 };
+  }
+  if (!storm) return d;
+  for (const id of r.mountainPoints) {
+    const w = d.weather[id];
+    for (let i = 0; i < 168; i++) { w.temp[i] = i % 24 < 12 ? -4 : 3; w.snow[i] = i < 30 ? 8 : i > 100 && i < 110 ? 60 : 0; w.qpf[i] = i < 30 ? 1 : i > 60 && i < 66 ? 2 : 0; w.gust[i] = 90; }
+  }
+  for (const id of [dest.resort.summitPoint, dest.resort.basePoint]) { const w = d.weather[id]; for (let i = 0; i < 168; i++) { w.qpf[i] = 1; w.snow[i] = i < 48 ? 10 : 0; w.snowLevel[i] = i < 48 ? 1000 : i < 96 ? 2000 : 3500; w.gust[i] = 100; } }
+  d.weather[dest.resort.basePoint].elevM = 1900;
+  d.chain = [...d.chain, { ...chainRow(2, r.outboundDir, r.highway), lat: r.points[3].lat, lon: r.points[3].lon, desc: 'Chains required', at: 'now' }, { ...chainRow(-1, r.returnDir, r.highway), lat: r.points[4].lat, lon: r.points[4].lon, desc: 'Holding', at: 'now' }];
+  d.closures = [{ hw: r.highway, from: 'A', to: 'B', place: 'P', lat: r.points[3].lat, lon: r.points[3].lon, endLat: r.points[4].lat, endLon: r.points[4].lon, dir: r.outboundDir, type: 'Full', work: 'Avalanche control', facility: 'Mainline', start: now - H, end: now + 5 * H, delayMin: 20, lanes: 2, total: 2, onSite: true }];
+  d.incidents = [{ id: '1', time: now - 6e5, type: 'Traffic Collision', loc: 'Here', desc: 'There', hw: r.highway, dir: r.outboundDir, area: 'Area', lat: r.points[3].lat, lon: r.points[3].lon, details: ['One', 'Two'] }];
+  d.alerts = [{ id: 'a', event: 'Winter Storm Warning', severity: 'Severe', headline: 'x', onset: now - H, ends: now + 30 * H, desc: 'x', url: 'https://forecast.weather.gov/' }, { id: 'b', event: 'Snow Squall Warning', severity: 'Severe', headline: 'x', onset: now, ends: now + 2 * H, desc: 'x', url: 'https://forecast.weather.gov/' }];
+  d.signs.push({ hw: r.highway, dir: r.outboundDir, name: 'Chain sign', place: 'Up the hill', lat: r.points[3].lat, lon: r.points[3].lon, pages: [['CHAINS REQUIRED', '5 MILES AHEAD'], ['TRAFFIC HELD']] });
+  fail(d, 'incidents', now - 2 * H);
+  return d;
+}
+function fail(d, key, dataAt) { d.status[key] = { ok: false, error: 'HTTP 503', at: Date.now(), dataAt }; }
+
+const past = () => ({ v: 1, rows: Array.from({ length: 60 }, (_, i) => ({ t: Math.floor(Date.now() / H) * H - (59 - i) * H, e: i > 40 ? 2 : 0, w: i % 7 ? 0 : null })) });
+
+const browser = await chromium.launch();
+const problems = [];
+let views = 0;
+for (const storm of [false, true]) {
+  for (const lang of ['zh', 'en']) {
+    const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 402, height: 874 } });
+    await ctx.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin + '/' !== SITE) return route.abort();
+      const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      const data = /^data\/(past-)?([a-z]+)\.json$/.exec(path);
+      if (data) {
+        const dest = DESTINATIONS.find((x) => x.id === data[2]);
+        if (!dest) return route.fulfill({ status: 404, body: '' });
+        return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(data[1] ? past() : fixture(dest, storm)) });
+      }
+      try { return route.fulfill({ contentType: TYPES[path.split('.').pop()] || 'application/octet-stream', body: await readFile(new URL(path, ROOT)) }); }
+      catch { return route.fulfill({ status: 404, body: '' }); }
+    });
+    await ctx.addInitScript((l) => { localStorage.setItem('tr.lang', JSON.stringify(l)); localStorage.setItem('tr.folded', '[]'); }, lang);
+    const page = await ctx.newPage();
+    let where = 'start';
+    const bad = (msg) => problems.push(`[${storm ? 'storm' : 'quiet'} ${lang} ${where}] ${msg}`);
+    page.on('pageerror', (e) => bad(`script error: ${e.message}`));
+    // Requests refused on purpose (tiles, cameras) log "Failed to load resource"; anything else is a problem.
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR_/.test(m.text())) bad(`console: ${m.text()}`); });
+    for (const dest of DESTINATIONS) {
+      for (const dir of ['out', 'back']) {
+        where = `${dest.id} ${dir}`;
+        await page.goto(`${SITE}?resort=${dest.id}&dir=${dir}`);
+        await page.waitForSelector('#main .card');
+        for (const tab of TABS) {
+          where = `${dest.id} ${dir} #${tab}`;
+          await page.evaluate((k) => { location.hash = k; }, tab);
+          await page.waitForFunction((k) => document.querySelector('#tabs a.on')?.getAttribute('href') === '#' + k, tab);
+          if (tab === 'roads') await page.waitForSelector('#map.leaflet-container .mk'); // the map is drawn after its library loads
+          const cards = await page.locator('#main .card').count();
+          const text = await page.locator('#main').innerText();
+          if (!cards) bad('no cards');
+          // A wording key that does not exist is shown as the key itself ("m.iceMelt"), an unset value as "undefined".
+          const raw = text.match(/\b(?:[a-z]+\.)+[a-zA-Z]+\d*\b(?<!\.gov|\.com|\.org)|undefined|NaN|\[object/g);
+          if (raw) bad(`unfinished text: ${[...new Set(raw)].slice(0, 5).join(', ')}`);
+          views++;
+        }
+        // The controls on the first tab: pick a time, another day, an hour on the week chart, the settings, fold all.
+        where = `${dest.id} ${dir} controls`;
+        await page.evaluate(() => { location.hash = 'verdict'; });
+        await page.click('[data-act="mode"][data-v="pick"]');
+        await page.selectOption('select[data-change="day"]', { index: 3 });
+        await page.locator('.wkbars button:not([disabled])').nth(30).click();
+        await page.click('[data-act="settings"]');
+        await page.keyboard.press('Escape');
+        await page.click('[data-act="foldAll"]');
+        await page.click('[data-act="foldAll"]');
+      }
+    }
+    await ctx.close();
+  }
+}
+await browser.close();
+if (problems.length) {
+  console.error(`${problems.length} problem(s):\n${[...new Set(problems)].join('\n')}`);
+  process.exit(1);
+}
+console.log(`page smoke test: ${views} views, no problems`);

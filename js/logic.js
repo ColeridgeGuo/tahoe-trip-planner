@@ -37,7 +37,18 @@ export const TH = {
   // not in the range, the page says so in words.
   snowDelay: { light: [10, 30], heavy: [10, 30] },
   closureMarginMin: 30, // a closure counts if it is in force within this long of when the drive passes it
+  // Ice without snow: freezing (iceTemp °C or colder) as you cross, after the road got wet in the iceHours
+  // before: rain of iceRain mm or more, or a thaw (iceMelt °C or warmer) with iceSnow mm of snow fallen in
+  // the last three days to melt across the road. Rules of thumb from the forecast, not measured (Caltrans'
+  // pavement sensors on these roads have reported nothing since May 2026), so it is a note, not a caution.
+  iceTemp: 0,
+  iceHours: 12,
+  iceRain: 1,
+  iceMelt: 2,
+  iceSnow: 25,
 };
+// Lifts open at 9 (8:30 on some weekends); to be on the first chair, be in the car park this long before.
+export const LIFT_OPEN = { h: 9, bufferMin: 30 };
 
 export function index(data) {
   const hours = [];
@@ -50,7 +61,8 @@ export function index(data) {
 }
 
 // Hour `i` of a forecast field. Hours before the file's first hour are read from `<field>Past` where the fetch
-// script keeps them (only `snowPast`: the last three days' snowfall, so snow already on the ground is not forgotten).
+// script keeps them (`snowPast`, `tempPast`, `qpfPast`: the last three days, so snow already on the ground and
+// a thaw or rain earlier in the day are not forgotten).
 const at = (w, field, i) => {
   if (!w) return null;
   if (i >= 0) return i < w[field].length ? w[field][i] : null;
@@ -255,6 +267,28 @@ export function forecastFactors(data, dest, departMs, direction, hours = dest.ro
     else if (!r2 && cv.level === 'nogo') snow.need = 'fcLight';
   }
 
+  // Ice without snow: the road got wet earlier (rain, or snow melting on a mild day) and it is freezing by the
+  // time you cross. Only when the snow rules above have nothing to say; they already mean a slippery road.
+  let ice = null;
+  if (snow.level === 'ok') for (const s of mtn) {
+    const w = data.weather[s.point.id];
+    const i = idx(data, s.ms);
+    const temp = at(w, 'temp', i);
+    if (temp == null || temp > TH.iceTemp) continue;
+    let rain = 0;
+    let warm = -Infinity;
+    let lying = 0;
+    for (let j = i - TH.iceHours; j < i; j++) {
+      const tj = at(w, 'temp', j);
+      if (tj != null) warm = Math.max(warm, tj);
+      if ((at(w, 'snow', j) ?? 0) < 0.3 && tj != null && tj > 0) rain += at(w, 'qpf', j) ?? 0;
+    }
+    for (let j = i - 72; j < i; j++) lying += at(w, 'snow', j) ?? 0;
+    const why = rain >= TH.iceRain ? 'rain' : warm >= TH.iceMelt && lying >= TH.iceSnow ? 'melt' : null;
+    if (why && (!ice || temp < ice.temp)) ice = { why, temp, warm, rain, stop: s };
+  }
+  if (ice) factors.push({ key: 'ice', level: 'info', msg: ice.why === 'rain' ? 'iceRain' : 'iceMelt', v: ice });
+
   // NWS alerts overlapping the drive.
   const endMs = departMs + hours * 36e5;
   const active = data.alerts.filter((a) => a.onset < endMs && a.ends > departMs);
@@ -265,7 +299,7 @@ export function forecastFactors(data, dest, departMs, direction, hours = dest.ro
   if (gust >= TH.gustRoad) factors.push({ key: 'wind', level: 'caution', msg: 'windHigh', v: gust });
 
   const wxAt = weatherStaleAt(data, r.mountainPoints);
-  for (const f of factors) if (f.key === 'snow' || f.key === 'wind') stamp(f, wxAt, nowMs);
+  for (const f of factors) if (f.key === 'snow' || f.key === 'wind' || f.key === 'ice') stamp(f, wxAt, nowMs);
 
   // `heavy`: snowing hard enough that chain control is very likely, so the charts can tell it from light snow.
   return { factors, stops, level: factors.reduce((l, f) => worst(l, f.level), 'ok'), heavy: peak.rate >= TH.snowHeavy, delay };
@@ -505,6 +539,32 @@ export function lastClear(cells, from = 5, to = 21) {
   return ahead.some((s) => s.h > last.h && s.level !== 'ok') ? { h: last.h, ms: last.ms } : null;
 }
 
+// On the way out: the latest departure that still gets you there for the lifts opening on `day` (LIFT_OPEN),
+// with the drive time TomTom expects for leaving then, plus the longer end of the snow estimate when snow is
+// forecast on the way. { ms, target (when to be there), snowMin, src (as driveTime), gone (already too late) },
+// or null when that morning is not in the forecast.
+export function leaveBy(data, dest, ix, day, nowMs = Date.now(), vehicle = null) {
+  const open = ix.hours.find((x) => x.day === day && x.h === LIFT_OPEN.h);
+  if (!open) return null;
+  const target = open.ms - LIFT_OPEN.bufferMin * 6e4;
+  // What leaving at `at` costs: the drive time then, plus the snow allowance if that drive meets snow.
+  const cost = (at) => {
+    const dt = driveTime(data, dest, at, 'out', nowMs);
+    const snowMin = forecastFactors(data, dest, at, 'out', dt.hours, nowMs, dt.stops, vehicle).delay?.[1] ?? 0;
+    return { dt, snowMin, arrive: at + dt.hours * 36e5 + snowMin * 6e4 };
+  };
+  // A first guess from the drive time alone, down to five minutes; then earlier, five minutes at a time, until
+  // the departure itself arrives in time. Leaving earlier can run into snow that a later departure misses (and
+  // the other way round), so the answer is checked as it stands rather than taken from a guess that settles.
+  let ms = target - dest.route.driveHours * 36e5;
+  for (let k = 0; k < 3; k++) ms = target - driveTime(data, dest, ms, 'out', nowMs).hours * 36e5;
+  ms = Math.floor(ms / 3e5) * 3e5;
+  let c = cost(ms);
+  for (let k = 0; k < 48 && c.arrive > target; k++) { ms -= 3e5; c = cost(ms); }
+  const { dt, snowMin } = c;
+  return { ms, target, snowMin, src: dt.src, gone: ms < nowMs };
+}
+
 // One row per day for the week overview: 24 hourly departures each (level + drive time), the fastest
 // low-risk departure of the day within the usual waking window, the latest clear departure where later is
 // worse (lastClear), and the range of drive times shown.
@@ -523,7 +583,8 @@ export function weekOverview(data, dest, ix, direction, nowMs = Date.now(), from
       if (!best || LV[c.level] < LV[best.level] || (LV[c.level] === LV[best.level] && c.drive.sec < best.drive.sec)) best = c;
     }
     const last = lastClear(cells, from, to);
-    return { day, cells, best, last: last?.none ? null : last };
+    const open = direction === 'out' ? leaveBy(data, dest, ix, day, nowMs, vehicle) : null;
+    return { day, cells, best, last: last?.none ? null : last, open: open && !open.gone ? open : null };
   }).filter((r) => r.cells.some((c) => !c.none && !c.past));
   return { rows, lo: lo === Infinity ? null : lo, hi: hi === -Infinity ? null : hi };
 }
@@ -574,6 +635,7 @@ export function liftRisk(data, dest, day) {
   return { gust, level: gust >= TH.gustLiftHigh ? 'high' : gust >= TH.gustLiftMod ? 'mod' : 'low' };
 }
 
+const RAIN_MM = 1; // this much rain between 8 and 16 h is worth a word
 // Ski-day outlook: fresh snow = overnight + daytime up to closing.
 export function skiDays(data, dest, ix) {
   const sid = dest.resort.summitPoint;
@@ -586,7 +648,22 @@ export function skiDays(data, dest, ix) {
       .filter((h) => (h.day === prevDay && h.h >= 16) || (h.day === d.day && h.h < 8))
       .reduce((s, h) => s + (w.snow[h.i] || 0), 0);
     const lift = liftRisk(data, dest, d.day);
-    return { ...d, overnight, fresh: overnight + d.snow, lift, k };
+    // Rain while the lifts run: precipitation in an hour when the snow level is above the point (or, where
+    // the forecast gives no snow level, when none of it falls as snow). `rain`: 'all' when it reaches the
+    // top, 'base' when only the bottom of the mountain gets it.
+    const rainAt = (pid) => {
+      const p = data.weather[pid];
+      if (!p) return 0;
+      return ix.hours.filter((h) => h.day === d.day && h.h >= 8 && h.h <= 16).reduce((sum, h) => {
+        const q = p.qpf[h.i] ?? 0;
+        const sl = p.snowLevel?.[h.i];
+        const wet = q >= 0.2 && (sl != null && p.elevM != null ? sl > p.elevM : (p.snow[h.i] ?? 0) < 0.1);
+        return sum + (wet ? q : 0);
+      }, 0);
+    };
+    const rainBase = rainAt(dest.resort.basePoint);
+    const rain = rainAt(sid) >= RAIN_MM ? 'all' : rainBase >= RAIN_MM ? 'base' : null;
+    return { ...d, overnight, fresh: overnight + d.snow, lift, k, rain, rainBase };
   });
 }
 
@@ -694,6 +771,19 @@ export function foodStops(data, dest, places, departMs, direction, hours = dest.
   }).sort((x, y) => x.at - y.at);
 }
 
+// ---------- roadside message signs ----------
+// What Caltrans' electronic signs along the route show right now (data.signs, from the fetch script). Most of
+// the time that is a safety slogan; in a storm it is where chain control starts, traffic being held, a
+// closure ahead. `signMatters` picks the messages about the road so the page can list those first and fold
+// the rest away. Nothing is thrown out, and nothing here changes the verdict.
+const SIGN_ROAD = /\b(CHAINS?|SNOW|ICE|ICY|CLOSED?|CLOSURE|HELD|HOLD(ING)?|CONTROLS?|WINDS?|SPIN ?OUTS?|ACCIDENT|COLLISION|CRASH|DELAYS?|SLIDE|FOG|WINTER|SLIPPERY|DETOUR|RESTRICTIONS?|STORM|BLOCKED|MINUTES TO|TURN ?AROUND|R-?[123]|WHITEOUT|VISIBILITY|PLOWS?|FLOOD(ING|ED)?|ROCKS?|STOPPED|CONGESTION|EXPECT|USE CAUTION|PROHIBITED|ALTERNATE ROUTE)\b/i;
+export const signMatters = (sign) => sign.pages.some((lines) => SIGN_ROAD.test(lines.join(' ')));
+// The signs facing this trip, in the order it passes them (west to east on the way out), `matters` on each.
+export function signsFor(data, route, direction) {
+  const on = onTrip(route, direction);
+  return (data.signs || []).filter(on).map((x) => ({ ...x, matters: signMatters(x) })).sort((a, b) => (direction === 'out' ? a.lon - b.lon : b.lon - a.lon));
+}
+
 // ---------- chain control over the last two days ----------
 // From the hourly record the fetch script keeps for each destination (historyFile(): `e` / `w` are the
 // strictest level seen in each hour on the way out / back, which is eastbound / westbound on every route's
@@ -702,6 +792,8 @@ export function foodStops(data, dest, places, departMs, direction, hours = dest.
 // `since`: the hour the level of the latest reading began and the whole hours since then (at least 1); `open` when it has held for the whole window, and
 // `fromStart` when it has held for as long as there is a record, which is shorter than the window.
 export const historyFile = (dest, first) => (dest === first ? 'history' : `history-${dest.id}`);
+// The page does not read those: they hold the whole season. It reads this short cut of the last few days.
+export const pastFile = (dest) => `past-${dest.id}`;
 export function chainPast(hist, direction, nowMs = Date.now(), n = 48) {
   const key = direction === 'out' ? 'e' : 'w';
   const byT = new Map((hist?.rows || []).map((r) => [r.t, r[key] ?? null]));

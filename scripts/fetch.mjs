@@ -3,8 +3,8 @@
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { DESTINATIONS } from '../js/config.js';
 import { CC_URL, normalizeChain, incidentDir } from '../js/normalize.js';
-import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, pastSnow, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS } from './lib.mjs';
-import { chainFor, chainOn, roadsOf, isDetour, historyFile } from '../js/logic.js';
+import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, recentChain, messageSigns, pastField } from './lib.mjs';
+import { chainFor, chainOn, roadsOf, isDetour, historyFile, pastFile } from '../js/logic.js';
 
 const UA = 'tahoe-trip-planner (personal trip dashboard, github pages)';
 const pad = (d) => String(d).padStart(2, '0');
@@ -90,6 +90,16 @@ async function cams(feeds) {
   }
   const probe = (url) => fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) }).then((r) => r.status, () => 0);
   return liveStreams(out.sort((a, b) => a.lon - b.lon), probe);
+}
+
+// Roadside message signs, from the foothills up (a little west of where the mountain road begins: the signs
+// there are the ones that announce chain control ahead).
+async function signs(feeds, route) {
+  const out = [];
+  for (const d of feeds.cmsDistricts || feeds.cctvDistricts) {
+    out.push(...messageSigns(await get(`https://cwwp2.dot.ca.gov/data/d${d}/cms/cmsStatusD${pad(d)}.json`), roadsOf(route), (route.mountainLonMin ?? -Infinity) - 0.1));
+  }
+  return out.sort((a, b) => a.lon - b.lon);
 }
 
 async function closures(feeds, route) {
@@ -361,13 +371,14 @@ for (const dest of DESTINATIONS) {
   const t0 = Math.floor(Date.now() / 36e5) * 36e5;
   const prev = await published(dest.id);
   const sn = dest.resort.snotel || [];
-  const [ch, cm, cl, inc, al, obs] = await Promise.all([
+  const [ch, cm, cl, inc, al, obs, sg] = await Promise.all([
     source(status, 'chain', () => chain(f), [], prev),
     source(status, 'cams', () => cams(f), [], prev),
     source(status, 'closures', () => closures(f, dest.route), [], prev),
     source(status, 'incidents', () => incidents(f, dest.route), [], prev),
     source(status, 'alerts', () => alerts(pts.filter((p) => f.alertPoints.includes(p.id))), [], prev),
     sn.length ? source(status, 'snotel', () => snotel(sn, prev), null, prev) : null,
+    source(status, 'signs', () => signs(f, dest.route), [], prev),
   ]);
   const weather = {};
   const failed = [];
@@ -385,7 +396,7 @@ for (const dest of DESTINATIONS) {
       } else failed.push(p.id);
     }
   }
-  for (const p of pts) if (weather[p.id]) weather[p.id].snowPast = pastSnow(prev, p.id, t0);
+  for (const p of pts) if (weather[p.id]) for (const k of ['snow', 'temp', 'qpf']) weather[p.id][`${k}Past`] = pastField(prev, p.id, t0, k);
   ttCalls = 0;
   // Only a destination marked `driveTimes: 'tomtom'` spends TomTom requests; the others link to Google Maps.
   const useTT = TT_KEY && dest.driveTimes === 'tomtom';
@@ -397,7 +408,7 @@ for (const dest of DESTINATIONS) {
     ? { ok: false, error: wxErr, at: Date.now(), ...(kept.length ? { dataAt: Math.min(...kept.map((id) => weather[id].at)) } : {}) }
     : { ok: true, at: Date.now() };
   const tomtom = useTT ? quotaUsed(prev?.tomtom, ttCalls) : null;
-  const out = { generatedAt: Date.now(), t0, hours: HOURS, status, chain: ch, closures: cl, incidents: inc, alerts: al, cams: cm, weather, drive: dr, tomtom, snotel: obs };
+  const out = { generatedAt: Date.now(), t0, hours: HOURS, status, chain: ch, closures: cl, incidents: inc, alerts: al, cams: cm, weather, drive: dr, tomtom, snotel: obs, signs: sg };
   // What chain control really is this hour, next to what was forecast for it (first destination only: one highway).
   if (dest === DESTINATIONS[0]) {
     const mtn = dest.route.mountainPoints;
@@ -412,13 +423,16 @@ for (const dest of DESTINATIONS) {
     const live = dr && status.drive.ok && dr.at >= t0 ? { d: [real(dr.out) ? dr.out.sec : null, real(dr.back) ? dr.back.sec : null], m: [real(dr.out) ? mtnMin(dr.out, true) : null, real(dr.back) ? mtnMin(dr.back, false) : null] } : {};
     history = addHistory(history, { t: t0, e: lv(dest.route.outboundDir), w: lv(dest.route.returnDir), s: now0('snow'), c: now0('temp'), ...live, ...(obs && status.snotel.ok ? { sd: obs.stations.map((x) => x.depth) } : {}) }, mtn);
     await writeFile(new URL('../data/history.json', import.meta.url), JSON.stringify(history));
+    await writeFile(new URL(`../data/${pastFile(dest)}.json`, import.meta.url), JSON.stringify(recentChain(history)));
   }
   // The other destinations keep only the chain level of each hour, on every road of the trip (I-80 and CA-267
-  // for Northstar), for the page's "last 48 hours" card.
+  // for Northstar). The page's "last 48 hours" card reads the short cut of it (pastFile).
   else {
     const name = historyFile(dest, DESTINATIONS[0]);
     const lv = (direction) => { const m = status.chain.ok ? chainOn(out, dest.route, direction).max : -1; return m < 0 ? null : m; };
-    await writeFile(new URL(`../data/${name}.json`, import.meta.url), JSON.stringify(addHistory(await published(name), { t: t0, e: lv('out'), w: lv('back') }, [])));
+    const hist = addHistory(await published(name), { t: t0, e: lv('out'), w: lv('back') }, []);
+    await writeFile(new URL(`../data/${name}.json`, import.meta.url), JSON.stringify(hist));
+    await writeFile(new URL(`../data/${pastFile(dest)}.json`, import.meta.url), JSON.stringify(recentChain(hist)));
   }
   await writeFile(new URL(`../data/${dest.id}.json`, import.meta.url), JSON.stringify(out));
   console.log(dest.id, Object.entries(status).map(([k, v]) => `${k}:${v.ok ? 'ok' : 'FAIL'}`).join(' '),

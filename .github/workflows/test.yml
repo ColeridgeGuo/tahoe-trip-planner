@@ -20,3 +20,17 @@ jobs:
         with:
           node-version: 22
       - run: node --test "test/*.test.mjs"
+
+  # The page itself, in a real browser: every tab of every destination on fixture data, failing on a script
+  # error or an empty tab (test/ui/smoke.mjs). Playwright is installed here only; the site has no dependencies.
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node test/ui/smoke.mjs

@@ -45,8 +45,8 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - One answer for the outbound or the return drive, leaving now or at an hour you pick in the next 7 days.
 - Judged for the vehicle set in Settings: a car that needs chains and has none gets a no-go where an AWD with snow tires gets a caution.
 - Counts snow that is forecast to fall as you cross, and snow that fell in the days before and is still frozen on the road.
-- Best time to leave, hour by hour and across the week. For the drive home it names the latest departure the forecast still calls clear.
-- Tells you when the drive reaches the mountain after dark.
+- Best time to leave, hour by hour and across the week. For the drive home it names the latest departure the forecast still calls clear; on the way out, the latest that still makes the lifts opening at 9.
+- Tells you when the drive reaches the mountain after dark, and when a thaw or rain earlier may have left ice on the road.
 - A share link that opens the same resort, direction and departure for someone else.
 
 **Roads**
@@ -54,6 +54,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - A map (Leaflet) with chain control, CHP incidents, lane closures, cameras, live traffic and places to eat.
 - Every chain-control checkpoint with its live level, read straight from Caltrans each time the page opens.
 - A 48-hour timeline of the chain control that was really in force.
+- What Caltrans' roadside message signs show right now, the ones about the road first.
 - Caltrans cameras, with the live stream played in the page (hls.js) where one exists.
 - Alternate routes, each judged on every road it uses.
 
@@ -61,7 +62,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 
 - A 7-day forecast for each point on the route, shown for the moment you drive past it.
 - What to wear on the mountain and in town, from the feels-like low, gusts and snowfall.
-- A ski-day outlook (fresh snow, snow ratio, gusts, wind-hold risk), measured snow depth from SNOTEL and the resort webcams.
+- A ski-day outlook (fresh snow, snow ratio, gusts, wind-hold risk, and a flag on days when rain is likely at the base or top to bottom), measured snow depth from SNOTEL and the resort webcams.
 
 **Alerts and checklist**
 
@@ -150,7 +151,7 @@ flowchart LR
 <summary><b>Measured snow and history</b></summary>
 
 - The resort tab shows measured snow next to the forecast: depth, its change over 24 and 48 hours, and the water that fell in 24 hours, from the NRCS SNOTEL stations listed under `resort.snotel` in `js/config.js` (one free request per destination an hour, no key). The depth is also kept in `data/history.json` (`sd`).
-- `data/history.json` records, hour by hour, the real chain-control level each way next to the snowfall and temperature forecast for that hour (about two months). It is there to check the snow thresholds against real storms. Each row also keeps the live drive time each way and the minutes spent on the mountain section (`d`, `m`), to replace the estimated snow delay with measured figures.
+- `data/history.json` records, hour by hour, the real chain-control level each way next to the snowfall and temperature forecast for that hour (the whole ski season; the page reads only the last three days of chain levels, from `data/past-<resort>.json`). It is there to check the snow thresholds against real storms. Each row also keeps the live drive time each way and the minutes spent on the mountain section (`d`, `m`), to replace the estimated snow delay with measured figures.
 
 </details>
 
@@ -208,6 +209,8 @@ node --test "test/*.test.mjs"
 ```
 
 No dependencies (Node 22+). They cover the verdict, chain control per vehicle, closure and incident direction, what happens when a source fails, pass-through times and change alerts, and run on every pull request (`.github/workflows/test.yml`).
+
+The page itself has a browser test: `node test/ui/smoke.mjs` opens every tab of every destination with Playwright (fixture data for a quiet day and a storm, both languages) and fails on a script error or an empty tab. It needs Playwright installed; CI installs it.
 
 ## Project layout
 

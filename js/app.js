@@ -96,6 +96,8 @@ const dtf = (kind, opts) => {
   return fmts.get(k);
 };
 const fTime = (ms) => dtf('time', { hour: 'numeric', minute: '2-digit', hour12: S.lang !== 'zh' }).format(ms);
+// Hours and minutes without am / pm, for tight places (the week chart's labels).
+const fClock = (ms) => dtf('clock', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(ms);
 const fHour = (h) => (S.lang === 'zh' ? `${h}时` : `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`);
 const fDayMs = (ms) => dtf('day', { weekday: 'short', month: 'numeric', day: 'numeric' }).format(ms);
 const dayMs = (day) => Date.parse(day + 'T12:00:00-08:00');
@@ -116,6 +118,9 @@ const ALERT_ZH = {
   'Winter Storm Warning': '冬季风暴警告', 'Winter Storm Watch': '冬季风暴监视', 'Winter Weather Advisory': '冬季天气提示', 'Blizzard Warning': '暴风雪警告',
   'Wind Advisory': '大风提示', 'High Wind Warning': '强风警告', 'High Wind Watch': '强风监视', 'Avalanche Warning': '雪崩警告', 'Avalanche Watch': '雪崩监视',
   'Lake Wind Advisory': '湖区大风提示', 'Freeze Warning': '冰冻警告', 'Dense Fog Advisory': '浓雾提示', 'Flood Watch': '洪水监视', 'Special Weather Statement': '特别天气声明',
+  'Snow Squall Warning': '雪飑警告', 'Ice Storm Warning': '冰暴警告', 'Freezing Rain Advisory': '冻雨提示', 'Freezing Fog Advisory': '冻雾提示', 'Flood Warning': '洪水警告', 'Flood Advisory': '洪水提示',
+  'Flash Flood Warning': '山洪警告', 'Flash Flood Watch': '山洪监视', 'Cold Weather Advisory': '低温提示', 'Extreme Cold Warning': '极寒警告', 'Extreme Cold Watch': '极寒监视', 'Frost Advisory': '霜冻提示',
+  'Hazardous Weather Outlook': '灾害性天气展望',
 };
 const alertName = (e) => (S.lang === 'zh' && ALERT_ZH[e] ? `${ALERT_ZH[e]} (${e})` : e);
 
@@ -251,6 +256,7 @@ const CARD_IC = {
   past: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l-4 2"/>',
   inc: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
   clos: '<circle cx="12" cy="12" r="10"/><path d="M4.93 4.93l14.14 14.14"/>',
+  signs: '<rect x="2" y="3" width="20" height="12" rx="2"/><path d="M6 7h12M6 11h8M8 15v6M16 15v6"/>',
   alts: '<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
   cams: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   food: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
@@ -481,6 +487,7 @@ function factorText(f) {
     case 'alerts':
       if (!Array.isArray(v) || !v.length) return t('m.' + f.msg);
       return v.map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(alertName(a.event))}</a> <span class="muted">${fWhen(a.onset)} – ${fWhen(a.ends)}${L.alertLevel(a.event) === 'ok' ? ' · ' + t('m.alertInfo') : ''}</span>`).join('<br>');
+    case 'ice': return t('m.' + f.msg, { where: esc(nm(v.stop.point.name)), temp: fT(v.temp), hi: fT(v.warm), rain: fRain(v.rain) });
     case 'wind': return t('m.' + f.msg, { v: fWind(v) });
     case 'lift': return t('m.' + f.msg, { v: fWind(v.gust), day: fDay(v.day), lifts: nm(d.resort.windLifts) });
     case 'drive': {
@@ -507,6 +514,8 @@ function viewVerdict() {
   const win = L.bestWindow(strip);
   // On the way home: the last departure the forecast still calls clear, when later is worse.
   const last = S.direction === 'back' ? L.lastClear(strip) : null;
+  // On the way out: the latest departure that still makes the lifts opening that morning.
+  const open = S.direction === 'out' ? L.leaveBy(S.data, d, S.ix, day, Date.now(), S.vehicle) : null;
   const pick = S.depart !== 'now';
   const ends = S.direction === 'out' ? [d.route.points[0], d.route.points.find((p) => p.id === d.route.townPoint)] : [d.route.points.find((p) => p.id === d.route.townPoint), d.route.points[0]];
 
@@ -539,8 +548,8 @@ function viewVerdict() {
   const sun = L.daylight(ev.stops, d.route);
   const light = sun ? [{ key: 'light', level: 'info', msg: !sun.dark.length ? 'lightDay' : sun.before ? 'lightBefore' : 'lightAfter', v: sun }] : [];
   const factors = [...ev.factors, ...light].sort((a, b) => order[a.level] - order[b.level]).map((f) => {
-    const tag = f.staleAt ? fAgo(f.staleAt) : ['chain', 'incidents'].includes(f.key) || f.msg === 'driveLive' || f.msg === 'driveDetour' ? liveTag(f.key === 'chain' && S.chainLiveAt) : f.msg === 'driveFc' ? t('fcTag') : ['snow', 'alerts', 'wind', 'lift', 'ev'].includes(f.key) ? t('fcTag') : '';
-    const link = { chain: '#roads', closures: '#roads', incidents: '#roads', snow: '#weather', lift: '#resort', drive: '#roads' }[f.key];
+    const tag = f.staleAt ? fAgo(f.staleAt) : ['chain', 'incidents'].includes(f.key) || f.msg === 'driveLive' || f.msg === 'driveDetour' ? liveTag(f.key === 'chain' && S.chainLiveAt) : f.msg === 'driveFc' ? t('fcTag') : ['snow', 'ice', 'alerts', 'wind', 'lift', 'ev'].includes(f.key) ? t('fcTag') : '';
+    const link = { chain: '#roads', closures: '#roads', incidents: '#roads', snow: '#weather', ice: '#weather', lift: '#resort', drive: '#roads' }[f.key];
     return `<li class="${f.level}">${dot(f.level)}<div><div class="ft">${t('f.' + f.key)}${tag ? `<span class="tag">${tag}</span>` : ''}${link ? `<a class="more" href="${link}">›</a>` : ''}</div><div class="fm">${factorText(f)}${f.staleAt ? ` <span class="muted">${t('m.srcStale', { v: fAgo(f.staleAt) })}</span>` : ''}</div></div></li>`;
   }).join('');
 
@@ -549,7 +558,7 @@ function viewVerdict() {
     const sel = pick ? S.depart.h === s.h : L.hourOf(dm) === s.h;
     return `<button data-act="hour" data-v="${s.h}" class="${s.past ? 'past' : s.level}${s.heavy && !s.past ? ' heavy' : ''} ${sel ? 'sel' : ''}" ${s.past ? 'disabled' : ''} title="${fHour(s.h)}"><i></i><span>${s.h % 3 === 0 ? fHour(s.h) : ''}</span>${hasDrive ? `<span class="dr">${s.h % 3 === 0 && s.drive && !s.past ? fDur(s.drive.sec, true) : ''}</span>` : ''}</button>`;
   }).join('')}</div>
-  <p class="note"><b>${win ? `${t('bestWin')}: ${fHour(win.from)} – ${fHour(win.to + 1)}` : t('noWin')}${last?.h != null ? ` · ${t('lastOk', { h: fHour(last.h) })}` : ''}</b> · ${t('stripHint')}${hasDrive ? ' ' + t('stripDrive') : ''}</p>`;
+  <p class="note"><b>${win ? `${t('bestWin')}: ${fHour(win.from)} – ${fHour(win.to + 1)}` : t('noWin')}${last?.h != null ? ` · ${t('lastOk', { h: fHour(last.h) })}` : ''}</b> · ${t('stripHint')}${hasDrive ? ' ' + t('stripDrive') : ''}</p>${open && !open.gone ? `<p class="note"><b>${t('openBy', { open: fTime(open.target + L.LIFT_OPEN.bufferMin * 6e4), v: fTime(open.ms) })}</b> · ${t(open.snowMin ? 'openSnow' : open.src === 'fixed' ? 'openFixed' : 'openHow', { n: L.LIFT_OPEN.bufferMin, s: open.snowMin })}</p>` : ''}`;
 
   const along = `<div class="tablewrap"><table><thead><tr><th></th><th>${t('time')}</th><th>${t('temp')}</th><th>${t('snowRate')}</th><th>${t('snowLevel')}</th><th>${t('gust')}</th></tr></thead><tbody>${ev.stops.map((s) => `<tr>
       <th>${esc(nm(s.point.name))}<small>${fElev(s.elevM)}</small></th><td>${fTime(s.ms)}${L.sunDown(s.point.lat, s.point.lon, s.ms) ? `<span class="night" title="${t('nightTip')}" aria-label="${t('nightTip')}">${svg('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>')}</span>` : ''}</td>${s.missing ? `<td colspan="4" class="muted">${t('noData')}</td>` : `<td>${fT0(s.temp)}</td><td class="${s.snow >= L.TH.snowHeavy ? 'bad' : s.snow >= L.TH.snowLight ? 'warn' : ''}">${s.snow > 0 ? fSnow(s.snow) + '/h' : s.qpf > 0.1 ? '🌧' : '–'}</td><td>${fElev(s.snowLevel)}</td><td>${fWind(s.gust)}</td>`}</tr>`).join('')}</tbody></table></div>`;
@@ -568,7 +577,7 @@ function weekHtml() {
     const wk = L.weekOverview(S.data, d, S.ix, dir, now, 5, 21, S.vehicle);
     const span = wk.hi - wk.lo;
     const ends = dir === 'out' ? [d.route.points[0], town] : [town, d.route.points[0]];
-    const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b><small>${r.best ? `${fHour(r.best.h)} ${fDur(r.best.drive.sec, true)}` : ''}</small>${dir === 'back' ? `<small class="wklast">${r.last ? t('wkLast', { h: fHour(r.last.h) }) : ''}</small>` : ''}</div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
+    const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b><small>${r.best ? `${fHour(r.best.h)} ${fDur(r.best.drive.sec, true)}` : ''}</small>${dir === 'back' ? `<small class="wklast">${r.last ? t('wkLast', { h: fHour(r.last.h) }) : ''}</small>` : `<small class="wklast">${r.open ? t('wkOpen', { v: fClock(r.open.ms) }) : ''}</small>`}</div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
       if (c.none) return '<span></span>';
       const drive = c.drive && !c.past;
       const pct = drive ? Math.round(30 + 70 * (span > 60 ? (c.drive.sec - wk.lo) / span : 0.5)) : 30;
@@ -578,7 +587,7 @@ function weekHtml() {
     }).join('')}</div></div>`).join('');
     return `<h3 class="wkdir">${t(dir)} · ${esc(nm(ends[0].name))} → ${esc(nm(ends[1].name))}${wk.lo == null ? '' : `<span>${t('driveLabel')} ${fDur(wk.lo, true)} – ${fDur(wk.hi, true)}</span>`}</h3><div class="wk">${head}${rows}</div>`;
   };
-  return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}${S.direction === 'back' ? ' ' + t('wkLastHint') : ''}</p>`;
+  return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}${S.direction === 'back' ? ' ' + t('wkLastHint') : ' ' + t('wkOpenHint', { n: L.LIFT_OPEN.bufferMin })}</p>`;
 }
 
 // ----- weather -----
@@ -619,7 +628,8 @@ function viewWeather() {
 }
 
 // ----- roads -----
-// The hourly record of real chain control (data/history.json), read when the card that shows it is open.
+// The hourly record of real chain control over the last few days (data/past-<destination>.json, cut by the
+// fetch script from the season's record), read when the card that shows it is open.
 // One file per destination; a destination whose record has not started yet has none (404) and shows "no data".
 const HIST = { id: null, data: null, at: 0, loading: null };
 function loadHistory() {
@@ -627,7 +637,7 @@ function loadHistory() {
   if (HIST.id !== id) Object.assign(HIST, { id, data: null, at: 0, loading: null });
   if (HIST.loading || Date.now() - HIST.at < 10 * 6e4) return;
   const done = (j) => { if (HIST.id !== id) return; HIST.data = j; HIST.at = Date.now(); HIST.loading = null; if (S.tab === 'roads' && S.data) softRender(); };
-  HIST.loading = fetch(`data/${L.historyFile(dest(), DESTINATIONS[0])}.json?ts=${Math.floor(Date.now() / 6e4)}`, { cache: 'no-store' })
+  HIST.loading = fetch(`data/${L.pastFile(dest())}.json?ts=${Math.floor(Date.now() / 6e4)}`, { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : r.status === 404 ? { rows: [] } : Promise.reject(new Error(r.status))))
     .then(done, (e) => { console.warn('history', e); if (HIST.id === id) { HIST.loading = null; HIST.at = Date.now() - 9 * 6e4; if (!HIST.data) done({ rows: [] }); } });
 }
@@ -672,6 +682,14 @@ function viewRoads() {
     return `<li>${rBadge(x.max, '')}<div><b>${esc(nm(a.label))}</b><small>${txt}${names.length ? ' · ' + esc([...new Set(names)].slice(0, 3).join(', ')) : ''}</small></div></li>`;
   }).join('')}</ul>`;
 
+  // What the electronic signs facing this direction show: the messages about the road first, the rest folded away.
+  const sg = L.signsFor(S.data, r, S.direction);
+  const sgRow = (x) => `<li><span class="badge ${x.matters ? 'caution' : 'na'}">${esc((roads.find((k) => k.highway === x.hw)?.label || x.hw).replace(/^[A-Z]+-/, ''))}</span><div><b>${esc(x.name)}</b>${x.place ? `<small>${esc(x.place)}</small>` : ''}<p class="signmsg">${x.pages.map((pg) => pg.map(esc).join(' / ')).join('<br>')}</p></div></li>`;
+  const sgTop = sg.filter((x) => x.matters);
+  const sgRest = sg.filter((x) => !x.matters);
+  const signs = `<ul class="rows">${sgTop.map(sgRow).join('') || `<li class="muted">${t('signNone')}</li>`}</ul>${sgRest.length ? `<details><summary>${t('signMore', { n: sgRest.length })}</summary><ul class="rows">${sgRest.map(sgRow).join('')}</ul></details>` : ''}<p class="note">${t('signNote')}</p>`;
+  const signCard = S.data.status.signs ? card('signs', t('signTitle'), signs, `<span class="tag">${fAgo(S.data.status.signs.dataAt || S.data.status.signs.at)}</span>${S.data.status.signs.ok === false ? `<span class="tag bad">${S.data.status.signs.dataAt ? t('srcStaleTag', { v: fAgo(S.data.status.signs.dataAt) }) : t('loadFail')}</span>` : ''}`) : '';
+
   const now = Date.now();
   const clRow = (k) => `<li><span class="badge ${L.isFull(k) ? 'nogo' : k.start <= now ? 'caution' : 'na'}">${k.start <= now ? t('activeNow') : t('upcoming')}</span><div><b>${esc(k.from)} → ${esc(k.to)}</b>
     <small>${esc(k.facility)} · ${esc(k.type)} · ${esc(k.work)} · ${esc(k.dir)}</small><small>${fWhen(k.start)} ${t('until')} ${k.end ? fWhen(k.end) : t('indefinite')}${k.delayMin ? ' · ' + t('delay', { d: k.delayMin }) : ''}${k.total ? ' · ' + t('lanesOf', { a: k.lanes, b: k.total }) : ''}</small></div></li>`;
@@ -712,7 +730,7 @@ function viewRoads() {
   const st = (k) => { const s = S.data.status[k]; return s?.ok === false ? `<span class="tag bad">${s.dataAt ? t('srcStaleTag', { v: fAgo(s.dataAt) }) : t('loadFail')}</span>` : ''; };
   // The map as the overview, then by how much each one can change the trip: what can stop you, the ways round, the nice-to-haves.
   return dirSeg + card('map', `${r.label} ${t('mapTitle')}`, mapHtml) +
-    card('chain', `${roads.map((k) => k.label).join(' + ')} ${t('chainTitle')}`, chain, `<span class="tag">${S.chainLiveAt ? liveTag(S.chainLiveAt) : fAgo(S.data.generatedAt)}</span>${st('chain')}`) + card('past', `${roads.map((k) => k.label).join(' + ')} ${roads.length > 1 ? t(S.direction) : dirLabel} · ${t('pastTitle')}`, folded.has('past') ? '' : pastHtml()) + card('inc', t('incTitle'), inc, st('incidents')) + card('clos', t('closTitle'), clos, st('closures')) +
+    card('chain', `${roads.map((k) => k.label).join(' + ')} ${t('chainTitle')}`, chain, `<span class="tag">${S.chainLiveAt ? liveTag(S.chainLiveAt) : fAgo(S.data.generatedAt)}</span>${st('chain')}`) + card('past', `${roads.map((k) => k.label).join(' + ')} ${roads.length > 1 ? t(S.direction) : dirLabel} · ${t('pastTitle')}`, folded.has('past') ? '' : pastHtml()) + signCard + card('inc', t('incTitle'), inc, st('incidents')) + card('clos', t('closTitle'), clos, st('closures')) +
     card('alts', t('altTitle'), alts) + card('cams', t('camTitle'), cams, st('cams')) + foodCard + `<p class="note pad0">${t('srcTextNote')} · ${t('chainDir', { dir: dirLabel })}</p>`;
 }
 
@@ -739,9 +757,9 @@ function viewResort() {
   const best = days.reduce((b, x) => (x.fresh > (b?.fresh ?? 0) ? x : b), null);
   const maxF = Math.max(50, ...days.map((x) => x.fresh));
   const outlook = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th class="wide">${t('fresh')}</th><th>${t('ratio')}</th><th>${t('gust')}</th><th>${t('liftRisk')}</th></tr></thead><tbody>${days.map((x) => `<tr class="${best && best.fresh >= 75 && x.day === best.day ? 'best' : ''}">
-    <th>${fDay(x.day)}${best && best.fresh >= 75 && x.day === best.day ? `<small class="star">★ ${t('bestDay')}</small>` : ''}</th>
+    <th>${fDay(x.day)}${best && best.fresh >= 75 && x.day === best.day ? `<small class="star">★ ${t('bestDay')}</small>` : ''}${x.rain ? `<small class="rain">${t(x.rain === 'all' ? 'rainAll' : 'rainBase')}</small>` : ''}</th>
     <td class="wide"><div class="bar"><i style="width:${Math.round((x.fresh / maxF) * 100)}%"></i><span>${x.fresh >= 1 ? fSnow(x.fresh) : '–'}</span></div>${x.overnight >= 5 ? `<small>${t('overnight')} ${fSnow(x.overnight)}</small>` : ''}</td>
-    <td>${x.ratio ? Math.round(x.ratio) + ':1' : '–'}</td><td>${fWind(x.gust)}</td><td>${x.lift ? `<span class="badge ${x.lift.level === 'high' ? 'nogo' : x.lift.level === 'mod' ? 'caution' : 'ok'}">${t(x.lift.level)}</span>` : '–'}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('liftNote', { dest: esc(nm(d.name)) })}</p>`;
+    <td>${x.ratio ? Math.round(x.ratio) + ':1' : '–'}</td><td>${fWind(x.gust)}</td><td>${x.lift ? `<span class="badge ${x.lift.level === 'high' ? 'nogo' : x.lift.level === 'mod' ? 'caution' : 'ok'}">${t(x.lift.level)}</span>` : '–'}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('liftNote', { dest: esc(nm(d.name)) })}${days.some((x) => x.rain) ? ' ' + t('rainNote') : ''}</p>`;
 
   const cams = `<div class="rcams">${d.resort.cams.map((c, i) => `<figure>${S.camsLoaded.has(i)
     ? `<iframe src="${esc(c.embed)}" title="${esc(nm(c.name))}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>`
