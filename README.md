@@ -235,4 +235,5 @@ Append an entry to `DESTINATIONS` in `js/config.js` (route points, highways, res
 
 - `drivePins` are the waypoints TomTom is routed through. Use only points on the mountain road, never a town centre. On a divided freeway give the point a `pin` with a spot on each carriageway (see Donner Summit).
 - A trip that uses a second highway at the end lists it under `route.also` with its own directions (CA-267 for Northstar); chain control, closures and incidents are then checked on both. `route.lonMax` cuts off what lies past the turn-off.
+- Places to eat (`js/food.js`) are tied to a route by `highway`; a place on the way to more than one resort lists them all (`['US-50', 'I-80']` for Davis). Each resort's Roads tab shows only the places on its own route.
 - Every new destination adds TomTom requests: redo the budget in `scripts/lib.mjs` (a test checks it stays under the quota).

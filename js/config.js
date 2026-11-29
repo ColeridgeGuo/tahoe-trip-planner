@@ -159,6 +159,8 @@ export const DESTINATIONS = [
       ],
       cams: [
         { name: { zh: 'Cornice', en: 'Cornice' }, embed: 'https://player.brownrice.com/embed/kirkwoodcornice' },
+        { name: { zh: 'Red Cliffs', en: 'Red Cliffs' }, embed: 'https://player.brownrice.com/embed/kirkwoodredcliffs' },
+        { name: { zh: '量雪尺', en: 'Snow stake' }, embed: 'https://player.brownrice.com/embed/kirkwoodsnowstake' },
       ],
       links: {
         cams: 'https://www.kirkwood.com/the-mountain/mountain-conditions/mountain-cams.aspx',
