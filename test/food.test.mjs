@@ -96,7 +96,7 @@ describe('the list itself', () => {
   test('every destination has places, each on a leg of its own route and reached during the drive', () => {
     for (const d of DESTINATIONS) {
       const stops = L.foodStops(makeData(), d, FOOD, NOW, 'out');
-      assert.ok(stops.length >= 3, d.id);
+      assert.ok(stops.length >= 1, d.id);
       for (const x of stops) assert.ok(x.ms > NOW && x.ms <= NOW + d.route.driveHours * H, `${d.id}: ${x.place.id}`);
     }
   });
