@@ -167,6 +167,14 @@ describe('leaving in time for the lifts', () => {
     assert.equal(x.snowMin, L.TH.snowDelay.light[1]);
     assert.equal(x.ms, nine - 30 * 6e4 - route.driveHours * H - x.snowMin * 6e4);
   });
+  test('snow met only by the earlier departure: the time returned still arrives in time', () => {
+    const data = makeData();
+    data.weather.kyburz.snow[hourIdx(nine)] = 6; // 6 mm/h at Kyburz at 9:00
+    const x = L.leaveBy(data, dest, ix, tomorrow, NOW, AWD);
+    const fc = L.forecastFactors(data, dest, x.ms, 'out', route.driveHours, NOW, null, AWD);
+    assert.equal(x.snowMin, fc.delay?.[1] ?? 0); // what is reported is what that departure meets
+    assert.ok(x.ms + route.driveHours * H + x.snowMin * 6e4 <= nine - 30 * 6e4);
+  });
   test('too late for today, and a morning the forecast does not cover', () => {
     assert.equal(L.leaveBy(makeData(), dest, ix, L.dayKey(NOW), NOW + 2 * H, AWD).gone, true);
     assert.equal(L.leaveBy(makeData(), dest, ix, '2027-01-01', NOW, AWD), null);

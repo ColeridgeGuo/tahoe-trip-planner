@@ -547,15 +547,21 @@ export function leaveBy(data, dest, ix, day, nowMs = Date.now(), vehicle = null)
   const open = ix.hours.find((x) => x.day === day && x.h === LIFT_OPEN.h);
   if (!open) return null;
   const target = open.ms - LIFT_OPEN.bufferMin * 6e4;
+  // What leaving at `at` costs: the drive time then, plus the snow allowance if that drive meets snow.
+  const cost = (at) => {
+    const dt = driveTime(data, dest, at, 'out', nowMs);
+    const snowMin = forecastFactors(data, dest, at, 'out', dt.hours, nowMs, dt.stops, vehicle).delay?.[1] ?? 0;
+    return { dt, snowMin, arrive: at + dt.hours * 36e5 + snowMin * 6e4 };
+  };
+  // A first guess from the drive time alone, down to five minutes; then earlier, five minutes at a time, until
+  // the departure itself arrives in time. Leaving earlier can run into snow that a later departure misses (and
+  // the other way round), so the answer is checked as it stands rather than taken from a guess that settles.
   let ms = target - dest.route.driveHours * 36e5;
-  let dt = null;
-  let snowMin = 0;
-  for (let k = 0; k < 4; k++) {
-    dt = driveTime(data, dest, ms, 'out', nowMs);
-    snowMin = forecastFactors(data, dest, ms, 'out', dt.hours, nowMs, dt.stops, vehicle).delay?.[1] ?? 0;
-    ms = target - dt.hours * 36e5 - snowMin * 6e4;
-  }
-  ms = Math.floor(ms / 3e5) * 3e5; // down to five minutes
+  for (let k = 0; k < 3; k++) ms = target - driveTime(data, dest, ms, 'out', nowMs).hours * 36e5;
+  ms = Math.floor(ms / 3e5) * 3e5;
+  let c = cost(ms);
+  for (let k = 0; k < 48 && c.arrive > target; k++) { ms -= 3e5; c = cost(ms); }
+  const { dt, snowMin } = c;
   return { ms, target, snowMin, src: dt.src, gone: ms < nowMs };
 }
 
