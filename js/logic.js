@@ -688,7 +688,7 @@ function timeAt(r, pass, direction, place) {
 export function foodStops(data, dest, places, departMs, direction, hours = dest.route.driveHours, stopSec = null) {
   const r = dest.route;
   const pass = passOf(r, alongRoute(data, dest, departMs, direction, hours, stopSec), direction);
-  return places.filter((p) => !p.highway || p.highway === r.highway).map((p) => {
+  return places.filter((p) => !p.highway || [].concat(p.highway).includes(r.highway)).map((p) => {
     const x = timeAt(r, pass, direction, p);
     return { place: p, at: x.at, ms: x.ms, open: openAt(p.hours, x.ms), leg: x.leg };
   }).sort((x, y) => x.at - y.at);

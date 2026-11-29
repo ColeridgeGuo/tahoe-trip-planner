@@ -3,6 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
 import { FOOD } from '../js/food.js';
+import { DESTINATIONS } from '../js/config.js';
 import { dest, route, H, MIN, T0, NOW, makeData, stopIdx, timed } from './helpers.mjs';
 
 // T0 is Tue 13 Jan 2026, 00:00 Pacific.
@@ -50,6 +51,7 @@ describe('stops for a departure', () => {
     { id: 'b', name: 'B', highway: 'US-50', ...pick('kyburz') },
     { id: 'a', name: 'A', highway: 'US-50', ...pick('placerville'), hours: { daily: '07:00-09:00' } },
     { id: 'x', name: 'Other road', highway: 'I-80', lat: 39.3, lon: -120.3 },
+    { id: 'y', name: 'Other roads', highway: ['I-80', 'SR-88'], lat: 39.3, lon: -120.3 },
   ];
   function pick(id) { const p = pt(id); return { lat: p.lat, lon: p.lon }; }
   const run = (dir, hours, stops) => L.foodStops(makeData(), dest, places, NOW, dir, hours, stops);
@@ -57,6 +59,10 @@ describe('stops for a departure', () => {
   test('only this highway, in driving order, reversed on the way back', () => {
     assert.deepEqual(run('out').map((x) => x.place.id), ['a', 'b']);
     assert.deepEqual(run('back').map((x) => x.place.id), ['b', 'a']);
+  });
+  test('a place on several highways shows on each of them', () => {
+    const both = { id: 'd', name: 'D', highway: ['I-80', 'US-50'], ...pick('sac') };
+    assert.deepEqual(L.foodStops(makeData(), dest, [both], NOW, 'out').map((x) => x.place.id), ['d']);
   });
   test('each stop names the leg it is on, in driving order', () => {
     const mid = { id: 'm', name: 'M', highway: 'US-50', lat: 38.75, lon: -120.55 };
@@ -87,6 +93,17 @@ describe('stops for a departure', () => {
 });
 
 describe('the list itself', () => {
+  test('every destination has places, each on a leg of its own route and reached during the drive', () => {
+    for (const d of DESTINATIONS) {
+      const stops = L.foodStops(makeData(), d, FOOD, NOW, 'out');
+      assert.ok(stops.length >= 1, d.id);
+      for (const x of stops) assert.ok(x.ms > NOW && x.ms <= NOW + d.route.driveHours * H, `${d.id}: ${x.place.id}`);
+    }
+  });
+  test('highway names a route that exists', () => {
+    const roads = new Set(DESTINATIONS.map((d) => d.route.highway));
+    for (const p of FOOD) for (const h of [].concat(p.highway)) assert.ok(roads.has(h), `${p.id}: ${h}`);
+  });
   test('every entry has what the page needs and hours that parse', () => {
     const ids = new Set();
     for (const p of FOOD) {
