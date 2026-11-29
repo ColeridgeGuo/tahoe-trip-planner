@@ -46,18 +46,20 @@ export function carriedWeather(prev, id, t0, nowMs = Date.now()) {
 // past hours, then its forecast). The page uses it to tell that snow is still lying on the road after a storm
 // has ended. Null where the previous file does not reach.
 export const PAST_H = 72; // as far back as the longest rule in TH.pack (js/logic.js) looks
-export function pastSnow(prev, id, t0) {
+// The same for any hourly field (`temp` and `qpf` are kept as well, for the ice rule in js/logic.js).
+export function pastField(prev, id, t0, field) {
   const out = new Array(PAST_H).fill(null);
   const old = prev?.weather?.[id];
-  if (!old?.snow || !Number.isFinite(prev.t0)) return out;
+  if (!old?.[field] || !Number.isFinite(prev.t0)) return out;
   const shift = Math.round((t0 - prev.t0) / 36e5);
-  const before = old.snowPast || [];
+  const before = old[field + 'Past'] || [];
   for (let j = 0; j < PAST_H; j++) {
     const k = shift - PAST_H + j; // this hour's index in the previous file; negative = before its first hour
-    out[j] = (k >= 0 ? old.snow[k] : before[before.length + k]) ?? null;
+    out[j] = (k >= 0 ? old[field][k] : before[before.length + k]) ?? null;
   }
   return out;
 }
+export const pastSnow = (prev, id, t0) => pastField(prev, id, t0, 'snow');
 
 // ---------- what actually happened ----------
 // One row per hour: the strictest chain control seen on the route highway each way during that hour, next to
@@ -69,7 +71,9 @@ export function pastSnow(prev, id, t0) {
 //      (between the first route pin and the town), the longest seen in the hour. For working out how much
 //      snow and chain control really add to the drive. Absent on rows from before these were kept.
 //   sd: measured snow depth in mm at the destination's SNOTEL stations (config order), where there are any.
-export const HISTORY_MAX = 24 * 60; // about two months
+// The whole ski season is kept (November to May): the snow thresholds are checked against every storm of it,
+// and the first ones would be gone by January otherwise. About 110 bytes a row, 0.7 MB by the end.
+export const HISTORY_MAX = 24 * 240;
 export function addHistory(hist, row, points) {
   const rows = Array.isArray(hist?.rows) ? hist.rows : [];
   const same = rows.find((r) => r.t === row.t);
@@ -77,6 +81,13 @@ export function addHistory(hist, row, points) {
   const his = (a, b) => (a || b ? [0, 1].map((i) => hi(a?.[i] ?? null, b?.[i] ?? null)) : undefined);
   const merged = same ? { ...row, e: hi(same.e, row.e), w: hi(same.w, row.w), ...(same.d || row.d ? { d: his(same.d, row.d), m: his(same.m, row.m) } : {}) } : row;
   return { v: 1, points, rows: [...rows.filter((r) => r.t !== row.t), merged].sort((a, b) => a.t - b.t).slice(-HISTORY_MAX) };
+}
+
+// The last `n` hours of that record with only the chain levels, for the page's "last 48 hours" card: a few
+// kilobytes instead of the season's file. A day more than the card shows, so a late refresh leaves no gap.
+export const PAST_ROWS = 72;
+export function recentChain(hist, n = PAST_ROWS) {
+  return { v: 1, rows: (hist?.rows || []).slice(-n).map((r) => ({ t: r.t, e: r.e ?? null, w: r.w ?? null })) };
 }
 
 // ---------- measured snow (SNOTEL) ----------
@@ -200,6 +211,33 @@ export function dedupeIncidents(list) {
     else if (/\bFSP$/i.test(out[i].area || '') && !/\bFSP$/i.test(x.area || '')) out[i] = x;
   }
   return out;
+}
+
+// Caltrans' changeable message signs: the ones on the trip's roads (`roads` from roadsOf() in js/logic.js),
+// from `lonMin` east and not past a road's turn-off, in service and showing something. Each keeps its
+// message as pages of lines, exactly as displayed. A sign whose direction is not one the trip travels on that
+// road (CA-267 runs north-south, one of its signs is filed as "West") counts for both ways.
+export function messageSigns(json, roads, lonMin = -Infinity) {
+  const out = [];
+  for (const { cms: c } of json?.data || []) {
+    const l = c.location || {};
+    const road = roads.find((x) => x.highway === l.route);
+    const lon = +l.longitude;
+    if (!road || !/^true$/i.test(c.inService || '') || !Number.isFinite(lon) || lon < lonMin || lon > (road.lonMax ?? Infinity)) continue;
+    const m = c.message || {};
+    const pages = [1, 2].map((n) => [1, 2, 3].map((k) => String(m[`phase${n}`]?.[`phase${n}Line${k}`] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)).filter((p) => p.length);
+    if (!pages.length) continue;
+    out.push({
+      hw: road.highway,
+      dir: [road.outboundDir, road.returnDir].includes(l.direction) ? l.direction : '',
+      name: String(l.locationName || '').replace(/^\d+\s*-\s*/, '').replace(/_/g, ' ').trim(),
+      place: l.nearbyPlace || '',
+      lat: +l.latitude,
+      lon,
+      pages,
+    });
+  }
+  return out.sort((a, b) => a.lon - b.lon);
 }
 
 // The lane-closure feed lists some closures twice; keep one of each.
