@@ -5,7 +5,7 @@ import { list, gist } from './sync.js';
 import { alerts } from './alerts.js';
 import { FOOD } from './food.js';
 import * as L from './logic.js';
-import { shareQuery, parseShare, sharedDepart, carCode } from './share.js';
+import { shareQuery, parseShare, sharedDepart } from './share.js';
 
 const TZ = 'America/Los_Angeles';
 const $ = (s) => document.querySelector(s);
@@ -36,11 +36,6 @@ const S = {
   mapShow: { traffic: false, inc: true, clos: false, cams: false, food: true, ...store.get('mapShow', {}) },
 };
 let t = makeT(S.lang);
-// The car the verdict is worked out for: the reader's own, unless a share link named another one. That one is
-// used until the reader switches back (or changes their own car); it is never saved on this device.
-const car = () => S.viewCar || S.vehicle;
-function setViewCar(v) { S.viewCar = v && carCode({ ...DEFAULT_VEHICLE, ...v }) !== carCode(S.vehicle) ? { ...S.vehicle, ...v } : null; }
-const carText = (v) => [t(v.drive === 'awd' ? 'awd' : 'twd'), t(v.snowTires ? 'car.snow' : 'car.noSnow'), t(v.chains ? 'car.chains' : 'car.noChains')].join(t('car.sep'));
 const dest = () => DESTINATIONS.find((d) => d.id === S.destId) || DESTINATIONS[0];
 const nm = (o) => (typeof o === 'string' ? o : o[S.lang] || o.en);
 const TABS = ['verdict', 'weather', 'roads', 'wear', 'resort', 'list'];
@@ -55,7 +50,6 @@ if (SHARED) {
   if (SHARED.destId) S.destId = SHARED.destId;
   if (SHARED.direction) S.direction = SHARED.direction;
   if (SHARED.depart) S.depart = SHARED.depart;
-  setViewCar(SHARED.vehicle);
   S.tab = 'verdict';
   try { history.replaceState(null, '', location.pathname); } catch { /* keep the address as it is */ }
 }
@@ -514,14 +508,14 @@ function factorText(f) {
 function viewVerdict() {
   const d = dest();
   const dm = departMs();
-  const ev = L.evaluate(S.data, d, { departMs: dm, direction: S.direction, vehicle: car() });
+  const ev = L.evaluate(S.data, d, { departMs: dm, direction: S.direction, vehicle: S.vehicle });
   const day = L.dayKey(dm);
-  const strip = L.departureStrip(S.data, d, S.ix, day, S.direction, Date.now(), car());
+  const strip = L.departureStrip(S.data, d, S.ix, day, S.direction, Date.now(), S.vehicle);
   const win = L.bestWindow(strip);
   // On the way home: the last departure the forecast still calls clear, when later is worse.
   const last = S.direction === 'back' ? L.lastClear(strip) : null;
   // On the way out: the latest departure that still makes the lifts opening that morning.
-  const open = S.direction === 'out' ? L.leaveBy(S.data, d, S.ix, day, Date.now(), car()) : null;
+  const open = S.direction === 'out' ? L.leaveBy(S.data, d, S.ix, day, Date.now(), S.vehicle) : null;
   const pick = S.depart !== 'now';
   const ends = S.direction === 'out' ? [d.route.points[0], d.route.points.find((p) => p.id === d.route.townPoint)] : [d.route.points.find((p) => p.id === d.route.townPoint), d.route.points[0]];
 
@@ -530,7 +524,7 @@ function viewVerdict() {
     ${seg('mode', pick ? 'pick' : 'now', [['now', t('now')], ['pick', t('pick')]])}
     ${pick ? `<span class="when"><select data-change="day" aria-label="${t('day')}">${S.ix.days.map((x) => `<option value="${x}" ${x === day ? 'selected' : ''}>${fDay(x)}${x === L.dayKey(Date.now()) || x === L.dayKey(Date.now() + 864e5) ? ' · ' + fDayFull(x) : ''}</option>`).join('')}</select>
     <select data-change="hour" aria-label="${t('stripTitle')}">${strip.filter((x) => !x.past).map((x) => `<option value="${x.h}" ${x.h === S.depart.h ? 'selected' : ''}>${x.h % 12 || 12} ${x.h < 12 ? 'am' : 'pm'}</option>`).join('')}</select></span>` : ''}
-  </div>${S.shareGone ? `<p class="note">${t('shareGone')}</p>` : ''}${S.viewCar ? `<p class="note carnote">${t('car.shared', { v: carText(S.viewCar) })} <button class="ghost" data-act="carMine">${t('car.mine')}</button></p>` : ''}`;
+  </div>${S.shareGone ? `<p class="note">${t('shareGone')}</p>` : ''}`;
 
   // Change alert for this direction: the one that is on, and a button to watch the hour picked on the strip.
   const plan = alerts.plan(d.id, S.direction);
@@ -580,7 +574,7 @@ function weekHtml() {
   const town = d.route.points.find((p) => p.id === d.route.townPoint);
   const head = `<div class="wkrow wkhead" aria-hidden="true"><span></span><div class="wkbars">${Array.from({ length: 24 }, (_, h) => `<span>${h % 3 === 0 ? fHour(h) : ''}</span>`).join('')}</div></div>`;
   const block = (dir) => {
-    const wk = L.weekOverview(S.data, d, S.ix, dir, now, 5, 21, car());
+    const wk = L.weekOverview(S.data, d, S.ix, dir, now, 5, 21, S.vehicle);
     const span = wk.hi - wk.lo;
     const ends = dir === 'out' ? [d.route.points[0], town] : [town, d.route.points[0]];
     const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b><small>${r.best ? `${fHour(r.best.h)} ${fDur(r.best.drive.sec, true)}` : ''}</small>${dir === 'back' ? `<small class="wklast">${r.last ? t('wkLast', { h: fHour(r.last.h) }) : ''}</small>` : `<small class="wklast">${r.open ? t('wkOpen', { v: fClock(r.open.ms) }) : ''}</small>`}</div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
@@ -939,7 +933,7 @@ $('#dlg').addEventListener('close', () => { closeAsk = false; });
 // is copied, which is what a share sheet on a computer mostly ends in anyway.
 function shareView(btn) {
   const d = dest();
-  const url = `${location.origin}${location.pathname}?${shareQuery({ ...S, vehicle: car() })}`;
+  const url = `${location.origin}${location.pathname}?${shareQuery(S)}`;
   const text = [nm(d.name), t(S.direction), S.depart === 'now' ? '' : `${fDayFull(S.depart.day)} ${fHour(S.depart.h)}`].filter(Boolean).join(' · ');
   const done = (k) => {
     const label = btn.querySelector('span');
@@ -986,7 +980,6 @@ document.addEventListener('click', (e) => {
     case 'hour': S.depart = { day: S.depart === 'now' ? L.dayKey(Date.now()) : S.depart.day, h: +v }; break;
     case 'alertGo': { const ms = alerts.plan(S.destId, S.direction)?.departMs; if (ms) S.depart = { day: L.dayKey(ms), h: L.hourOf(ms) }; break; } // the watched departure, from the green tag
     case 'wx': S.wxPoint = v; break;
-    case 'carMine': S.viewCar = null; break;
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
     case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (list.hasToken()) list.sync(); return;
     case 'settings': t = makeT(S.lang); return openSettings();
@@ -1020,7 +1013,7 @@ document.addEventListener('click', (e) => {
     }
     case 'del': list.remove(v); return;
     case 'clearDone': list.clearDone(); return;
-    case 'drive': S.vehicle.drive = v; store.set('vehicle', S.vehicle); S.viewCar = null; openSettings(); break;
+    case 'drive': S.vehicle.drive = v; store.set('vehicle', S.vehicle); openSettings(); break;
     case 'connect': { const tok = $('#token').value; if (tok.trim()) { const ask = closeAsk; tokenDraft = ''; closeAsk = false; list.connect(tok).then(() => (ask && list.status() !== 'err' ? $('#dlg').close() : openSettings())); } return; }
     case 'discard': tokenDraft = ''; closeAsk = false; $('#dlg').close(); return;
     case 'disconnect': list.disconnect(); return openSettings();
@@ -1048,7 +1041,7 @@ document.addEventListener('change', (e) => {
     case 'hour': S.depart = { day: S.depart === 'now' ? L.dayKey(Date.now()) : S.depart.day, h: +el.value }; break;
     case 'dest': destroyMap(); setPref('destId', el.value); store.set('dest', el.value); S.data = null; S.chainLiveAt = null; S.camsLoaded.clear(); loadData(); break;
     case 'toggle': list.toggle(el.dataset.v); return;
-    case 'veh': S.vehicle[el.dataset.v] = el.checked; store.set('vehicle', S.vehicle); S.viewCar = null; break;
+    case 'veh': S.vehicle[el.dataset.v] = el.checked; store.set('vehicle', S.vehicle); break;
     default: return;
   }
   render();
@@ -1074,7 +1067,6 @@ function openView(url) {
   const moved = v.destId && v.destId !== S.destId;
   if (moved) { destroyMap(); S.destId = v.destId; S.data = null; S.ix = null; S.chainLiveAt = null; S.camsLoaded.clear(); }
   if (v.direction) S.direction = v.direction;
-  setViewCar(v.vehicle);
   S.shareGone = false;
   // The forecast on hand may be an old one (the page was asleep) that does not reach the hour asked for yet:
   // the departure is settled here only when that forecast has the hour, otherwise by the load started below.

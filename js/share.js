@@ -1,22 +1,12 @@
 // Share links: the destination, the direction and the departure picked on the verdict tab, carried in the
-// address so that opening the link shows the same view. Example: ?resort=kirkwood&dir=back&date=2026-11-22&time=7:00&car=awd-snow-chains
+// address so that opening the link shows the same view. Example: ?resort=kirkwood&dir=back&date=2026-11-22&time=7:00
 // Nothing here asks any service for anything; the link only tells the page what to show.
 
 // The query string for a view. "Leave now" has no date or time: whoever opens the link sees their own now.
-// With `vehicle`, the link also says which car the verdict was worked out for (`car=awd-snow-chains-ev`), so
-// whoever opens it sees the sharer's verdict and not one for the car saved on their own device.
-export const carCode = (v) => [v.drive === 'awd' ? 'awd' : '2wd', v.snowTires && 'snow', v.chains && 'chains', v.ev && 'ev'].filter(Boolean).join('-');
-export function shareQuery({ destId, direction, depart, vehicle }) {
+export function shareQuery({ destId, direction, depart }) {
   const q = new URLSearchParams({ resort: destId, dir: direction === 'back' ? 'back' : 'out' });
   if (depart && depart !== 'now') { q.set('date', depart.day); q.set('time', `${depart.h}:00`); }
-  if (vehicle) q.set('car', carCode(vehicle));
   return q.toString().replace(/%3A/g, ':');
-}
-// The car a link names, or null: the drive first, then whichever of snow tires, chains and electric apply.
-export function parseCar(code) {
-  const [drive, ...rest] = String(code || '').split('-');
-  if ((drive !== 'awd' && drive !== '2wd') || rest.some((x) => !['snow', 'chains', 'ev'].includes(x))) return null;
-  return { drive, snowTires: rest.includes('snow'), chains: rest.includes('chains'), ev: rest.includes('ev') };
 }
 
 // What a link asks for, or null when the address carries none of it. Anything unknown or malformed is left
@@ -34,8 +24,6 @@ export function parseShare(search, destIds) {
     const h = time ? +time[1] : 8; // a date without a time: the same hour the day picker starts from
     if (h <= 23) out.depart = { day: date, h };
   }
-  const car = parseCar(q.get('car'));
-  if (car) out.vehicle = car;
   return Object.keys(out).length ? out : null;
 }
 

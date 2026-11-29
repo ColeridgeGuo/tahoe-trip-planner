@@ -47,7 +47,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - Counts snow that is forecast to fall as you cross, and snow that fell in the days before and is still frozen on the road.
 - Best time to leave, hour by hour and across the week. For the drive home it names the latest departure the forecast still calls clear; on the way out, the latest that still makes the lifts opening at 9.
 - Tells you when the drive reaches the mountain after dark, and when a thaw or rain earlier may have left ice on the road.
-- Share links: whoever opens one sees the same resort, direction and departure, judged for your vehicle.
+- A share link that opens the same resort, direction and departure for someone else.
 
 **Roads**
 
@@ -168,7 +168,7 @@ flowchart LR
 <summary><b>Change alerts, share links and the checklist</b></summary>
 
 - Change alerts: pick a departure time on the Verdict tab and turn on the alert. The page saves that departure and the device's Web Push subscription in the same private Gist as the checklist; after every refresh `scripts/notify.mjs` re-evaluates it and pushes a notification when the verdict or the chain-control level changed, or the drive time moved 30 minutes or more from the one last reported, plus a summary at 8 pm the evening before and two hours before leaving. What was last sent is published as `data/alerts.json` (a hash, two levels and a drive time, no trip details).
-- Share links: the Share button in the corner of the verdict card makes a link carrying the destination, the direction and the picked departure (`?resort=kirkwood&dir=back&date=2026-11-22&time=7:00&car=awd-snow-chains`, see `js/share.js`). The link carries the sharer's vehicle, so the reader sees the same verdict; the page says so and offers to switch to the reader's own car. Opening it shows that view once, without changing the reader's saved destination, and the parameters are then removed from the address. A departure that has gone by opens as "leave now". Phones use the system share sheet, computers copy the link. It is all in the page: no request is added anywhere.
+- Share links: the Share button in the corner of the verdict card makes a link carrying the destination, the direction and the picked departure (`?resort=kirkwood&dir=back&date=2026-11-22&time=7:00`, see `js/share.js`). Opening it shows that view once, without changing the reader's saved destination, and the parameters are then removed from the address. A departure that has gone by opens as "leave now". Phones use the system share sheet, computers copy the link. It is all in the page: no request is added anywhere.
 - The checklist is stored in the browser and can sync through a private GitHub Gist (Settings → paste a token with only the `gist` scope).
 
 </details>

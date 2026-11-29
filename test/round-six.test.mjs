@@ -1,10 +1,9 @@
-// Share links that carry the car, the short chain record, roadside signs, the ice note, the departure that
+// The short chain record, roadside signs, the ice note, the departure that
 // makes the lifts opening, rain on the mountain, and the lists of files that have to be kept in step by hand.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as L from '../js/logic.js';
-import { shareQuery, parseShare, parseCar, carCode } from '../js/share.js';
 import { recentChain, messageSigns, pastField, addHistory, HISTORY_MAX, PAST_ROWS, PAST_H } from '../scripts/lib.mjs';
 import { DESTINATIONS } from '../js/config.js';
 import { STR } from '../js/i18n.js';
@@ -12,22 +11,6 @@ import { makeData, dest, route, T0, H, NOW, AWD, hourIdx, factor } from './helpe
 
 const IDS = DESTINATIONS.map((d) => d.id);
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-
-describe('share link: the car', () => {
-  test('goes into the address and comes back the same', () => {
-    const car = { drive: '2wd', snowTires: false, chains: true, ev: false };
-    const q = shareQuery({ destId: 'heavenly', direction: 'out', depart: 'now', vehicle: car });
-    assert.equal(q, 'resort=heavenly&dir=out&car=2wd-chains');
-    assert.deepEqual(parseShare('?' + q, IDS).vehicle, car);
-    assert.equal(carCode({ drive: 'awd', snowTires: true, chains: true, ev: true }), 'awd-snow-chains-ev');
-  });
-  test('a link without one, or with one that cannot be read, names no car', () => {
-    assert.equal(parseShare('?resort=heavenly', IDS).vehicle, undefined);
-    assert.equal(parseCar('truck-snow'), null);
-    assert.equal(parseCar('awd-wings'), null);
-    assert.equal(shareQuery({ destId: 'heavenly', direction: 'out', depart: 'now' }), 'resort=heavenly&dir=out'); // alerts link without it
-  });
-});
 
 describe('chain record', () => {
   test('the season is kept, and the page gets a short cut with the chain levels only', () => {

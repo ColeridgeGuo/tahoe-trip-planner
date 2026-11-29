@@ -87,7 +87,7 @@ for (const storm of [false, true]) {
     for (const dest of DESTINATIONS) {
       for (const dir of ['out', 'back']) {
         where = `${dest.id} ${dir}`;
-        await page.goto(`${SITE}?resort=${dest.id}&dir=${dir}&car=2wd-chains`);
+        await page.goto(`${SITE}?resort=${dest.id}&dir=${dir}`);
         await page.waitForSelector('#main .card');
         for (const tab of TABS) {
           where = `${dest.id} ${dir} #${tab}`;
@@ -102,13 +102,12 @@ for (const storm of [false, true]) {
           if (raw) bad(`unfinished text: ${[...new Set(raw)].slice(0, 5).join(', ')}`);
           views++;
         }
-        // The controls on the first tab: pick a time, pick the last day, and back to the reader's own car.
+        // The controls on the first tab: pick a time, another day, an hour on the week chart, the settings, fold all.
         where = `${dest.id} ${dir} controls`;
         await page.evaluate(() => { location.hash = 'verdict'; });
         await page.click('[data-act="mode"][data-v="pick"]');
         await page.selectOption('select[data-change="day"]', { index: 3 });
         await page.locator('.wkbars button:not([disabled])').nth(30).click();
-        if (await page.locator('[data-act="carMine"]').count()) await page.click('[data-act="carMine"]');
         await page.click('[data-act="settings"]');
         await page.keyboard.press('Escape');
         await page.click('[data-act="foldAll"]');
