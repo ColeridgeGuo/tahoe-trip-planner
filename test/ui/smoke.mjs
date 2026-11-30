@@ -135,14 +135,11 @@ for (const storm of [false, true]) {
         await page.keyboard.press('Escape');
         await page.click('[data-act="foldAll"]');
         await page.click('[data-act="foldAll"]');
-        // The snowfall forecast on the resort tab: another elevation, then another resort from its row.
+        // The snowfall forecast on the resort tab: another elevation.
         where = `${dest.id} ${dir} snow`;
         await page.evaluate(() => { location.hash = 'resort'; });
         await page.click('[data-act="snowLevel"][data-v="2"]');
         await page.waitForSelector('[data-act="snowLevel"][data-v="2"].on');
-        const other = DESTINATIONS.find((x) => x !== dest).id;
-        await page.click(`[data-act="snowDest"][data-v="${other}"]`);
-        await page.waitForSelector(`[data-act="snowDest"][data-v="${other}"].on`);
       }
     }
     await ctx.close();

@@ -757,7 +757,7 @@ function viewWear() {
 }
 
 // ----- resort -----
-// Snowfall for the next 15 days at every resort (data/snow.json, written by the fetch script once an hour;
+// Snowfall for the next 15 days at the resort picked at the top of the page (data/snow.json, which holds every resort, written by the fetch script once an hour;
 // js/snow.js says how it is worked out). Read when the resort tab is shown and again once it is ten minutes
 // old. When the file is missing or has not been renewed for SNOW_STALE_MS (the fetch script was refused by
 // Open-Meteo, whose daily limit is counted per address and GitHub's are shared), the page asks Open-Meteo
@@ -784,22 +784,14 @@ const snowWd = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short'
 const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
 function snowCards(d) {
   loadSnow();
-  // Every resort from today on: a file from before midnight still begins with yesterday (SN.fromToday).
-  const all = Object.fromEntries(Object.entries(SNOW.data?.resorts || {}).map(([id, x]) => [id, SN.fromToday(x)]).filter(([, x]) => x));
-  const r = all[d.id];
+  // From today on: a file from before midnight still begins with yesterday (SN.fromToday).
+  const r = SN.fromToday(SNOW.data?.resorts?.[d.id]);
   if (!r) return card('snow', t('snowTitle'), `<p class="muted">${SNOW.failed || SNOW.data ? t('snowNone') : t('loading')}</p>`);
   const li = S.snowLevel;
   const WIN = [[0, 5], [5, 10], [10, 15]];
-  // every resort: 15 small bars and the three totals; tapping a row shows that resort
-  const peak = Math.max(25, ...DESTINATIONS.flatMap((x) => (all[x.id]?.days || []).map((y) => y.snow[li] || 0)));
-  const cell = (w, first) => (w.total == null ? '–' : first || w.lo == null || w.hi - w.lo < 5 ? fSnow(w.total) : `${fSnowN(w.lo)}–${fSnowN(w.hi)}`);
-  const rows = DESTINATIONS.filter((x) => all[x.id]).map((x) => {
-    const rr = all[x.id];
-    return `<button class="srow ${x.id === d.id ? 'on' : ''}" data-act="snowDest" data-v="${x.id}" ${x.id === d.id ? 'aria-current="true"' : ''}>
-      <span class="sname">${esc(nm(x.name))}<span class="smini" aria-hidden="true">${rr.days.map((y, k) => `<i style="height:${Math.round(((y.snow[li] || 0) / peak) * 100)}%;opacity:${snowOpacity(k)}"></i>`).join('')}</span></span>
-      ${WIN.map(([a, b], k) => `<span class="sw${k ? '' : ' first'}">${cell(SN.snowWindow(rr, li, a, b), !k)}</span>`).join('')}</button>`;
-  }).join('');
-  const overview = `<div class="sov"><div class="srow head"><span>${t('snowAll')} (${S.lu === 'imp' ? t('snowIn') : t('snowCm')})</span><span>${t('snowD1')}</span><span>${t('snowD2')}</span><span>${t('snowD3')}</span></div>${rows}</div>`;
+  // the resort picked at the top of the page: the three stretches of days as totals
+  const cell = (w, first) => (w.total == null ? '–' : first || w.lo == null || w.hi - w.lo < 5 ? fSnow(w.total) : `${fSnowN(w.lo)}–${fSnow(w.hi)}`);
+  const sums = `<div class="ssum">${WIN.map(([a, b], k) => `<div class="${k ? '' : 'first'}"><small>${t('snowD' + (k + 1))}</small><b>${cell(SN.snowWindow(r, li, a, b), !k)}</b></div>`).join('')}</div>`;
   const chips = `<div class="chips">${r.levels.map((l, k) => `<button data-act="snowLevel" data-v="${k}" class="${k === li ? 'on' : ''}">${t('lv.' + l.id)} ${fElev(l.elevM)}</button>`).join('')}</div>`;
   // this resort: one bar a day, with the lowest and highest model as a thin line
   const top = Math.max(25, ...r.days.map((y) => (y.snow[li] || 0) * 1.5));
@@ -839,7 +831,7 @@ function snowCards(d) {
   <div class="legend"><span>${t('temp')}</span><span class="k snow">${t('snow')} (${S.lu === 'imp' ? 'in' : 'cm'}/h)</span><span>${t('snowLevel')} (${S.lu === 'imp' ? '×1000 ft' : 'm'})</span></div>
   <p class="note">${t('snowHoursNote', { lv: t('lv.' + r.levels[li].id), v: fElev(elev) })}</p>`;
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
-  return card('snow', t('snowTitle'), overview + chips + bars + note, tag) + card('snowHours', t('snowHours'), hourly);
+  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + sums + bars + note, tag) + card('snowHours', t('snowHours'), hourly);
 }
 function viewResort() {
   const d = dest();
@@ -1071,7 +1063,6 @@ document.addEventListener('click', (e) => {
     case 'alertGo': { const ms = alerts.plan(S.destId, S.direction)?.departMs; if (ms) S.depart = { day: L.dayKey(ms), h: L.hourOf(ms) }; break; } // the watched departure, from the green tag
     case 'wx': S.wxPoint = v; break;
     case 'snowLevel': S.snowLevel = +v; break;
-    case 'snowDest': if (v !== S.destId) switchDest(v); return;
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
     case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (list.hasToken()) list.sync(); return;
     case 'settings': t = makeT(S.lang); return openSettings();

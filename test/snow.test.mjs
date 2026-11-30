@@ -138,6 +138,7 @@ describe('a file read the next day', () => {
     assert.equal(next.models.gfs.length, 14);
     assert.deepEqual(next.models.gfs[0], r.models.gfs[1]);
     assert.equal(SN.snowWindow(next, 0, 0, 5).total, r.days.slice(1, 6).reduce((s, d) => s + d.snow[0], 0));
+    assert.equal(SN.snowWindow(next, 0, 10, 15).total, null); // only four of those five days are left
     assert.equal(SN.fromToday(r, NOW + 20 * 864e5), null);
     assert.equal(SN.fromToday(undefined), null);
   });

@@ -213,10 +213,11 @@ export function buildSnow(json, dests, nws = {}, nowMs = Date.now()) {
 }
 
 // Totals for a run of days at one level: { total, lo, hi } in mm. lo and hi come from the models that
-// cover every day of the run (null with fewer than two of them); total is null if a day has no figure.
+// cover every day of the run (null with fewer than two of them); total is null if a day has no figure or
+// the forecast stops short of the run's last day (a file from yesterday has 14 days left).
 export function snowWindow(r, li, from, to) {
   const days = r.days.slice(from, to);
-  if (!days.length || days.some((d) => d.snow[li] == null)) return { total: null, lo: null, hi: null };
+  if (days.length < to - from || days.some((d) => d.snow[li] == null)) return { total: null, lo: null, hi: null };
   const total = r1(days.reduce((s, d) => s + d.snow[li], 0));
   const sums = Object.values(r.models).map((m) => m.slice(from, to)).filter((m) => m.length === days.length && m.every(Boolean)).map((m) => m.reduce((s, x) => s + x[li], 0));
   return sums.length < 2 ? { total, lo: null, hi: null } : { total, lo: r1(Math.min(...sums, total)), hi: r1(Math.max(...sums, total)) };
