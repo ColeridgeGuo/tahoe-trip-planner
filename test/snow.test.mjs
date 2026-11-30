@@ -262,6 +262,21 @@ describe('the ensemble', () => {
     assert.ok(SN.ensDay(v, 1, [1]).hi - SN.ensDay(v, 1, [1]).lo > 100);
     assert.equal(SN.ensWindow(v, 10, 15, [1]), null); // day 15 is missing
   });
+  test('today counts from the blend\'s hour, not from the ensemble\'s older one', () => {
+    // snow from 8 to 10 only; the ensemble was read at 8, the blend again at 10
+    const two = (_, i) => (i >= 16 && i < 18 ? 10 : 0); // hours 16 and 17 UTC are 8 and 9 Pacific
+    const e = SN.buildEns(ensAnswer(11, two), DESTINATIONS, NOW).resorts[dest.id];
+    assert.equal(e.q[0][0], 200);
+    assert.equal(e.today.q[0].length, 16);
+    const early = SN.buildSnow(answer(two), DESTINATIONS, {}, NOW).resorts[dest.id];
+    assert.equal(SN.ensDay(SN.ensView(e, early, 0), 0, [100]).p[0], 1);
+    const late = SN.buildSnow(answer(two), DESTINATIONS, {}, NOW + 2 * H).resorts[dest.id];
+    assert.equal(late.days[0].snow[0], 0);
+    const d = SN.ensDay(SN.ensView(e, late, 0), 0, [1]);
+    assert.equal(d.hi, 0);
+    assert.equal(d.p[0], 0);
+    assert.equal(SN.ensWindow(SN.ensView(e, late, 0), 0, 5, [1]).p[0], 0);
+  });
   test('too few members, or none, say nothing', () => {
     const r = blend();
     assert.equal(SN.ensView(SN.buildEns(ensAnswer(5, () => 1), DESTINATIONS, NOW).resorts[dest.id], r, 0), null);

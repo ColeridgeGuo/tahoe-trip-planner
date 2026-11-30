@@ -270,7 +270,8 @@ export function dayKind(day, li) {
 // members says how far a day can go either way, and the share of them above a depth is the chance of it.
 // Kept per resort, per member and day, so that the page can add days up member by member (the range of a
 // five-day total is not the sum of the days' ranges):
-//   { days: ['YYYY-MM-DD'], q: [member][day] water in 0.1 mm, m: [level][member][day] snow in mm }
+//   { t0, days: ['YYYY-MM-DD'], q: [member][day] water in 0.1 mm, m: [level][member][day] snow in mm,
+//     today: { q: [member][hour], m: [level][member][hour] } the first day by the hour, from t0 }
 // `m` is the member's own snow, worked out like a model above but from water and temperature alone (the
 // ensemble has no freezing level); ensView() says when it is used.
 export const ENS_MODEL = 'ecmwf_ifs025';
@@ -318,7 +319,15 @@ export function resortEns(dest, members, nowMs = Date.now()) {
   const sum = (s, hs, f) => hs.reduce((acc, ms) => acc + f(Math.round((ms - s.t0) / H)), 0);
   const q = members.map((s) => hours.slice(0, n).map((hs) => Math.round(sum(s, hs, (i) => s.qpf[i]) * 10)));
   const m = levels.map((l) => members.map((s) => hours.slice(0, n).map((hs) => Math.round(sum(s, hs, (i) => hourAt(l.elevM, { q: s.qpf[i], t: s.temp[i], at: s.at }).snow)))));
-  return { days: days.slice(0, n), q, m };
+  // Today hour by hour as well: the blend is renewed more often than the ensemble and counts today from
+  // its own hour, so the hours it has left behind have to come off here too (ensView).
+  const hs0 = n ? hours[0] : [];
+  const at = (s, ms) => Math.round((ms - s.t0) / H);
+  const today = {
+    q: members.map((s) => hs0.map((ms) => Math.round(s.qpf[at(s, ms)] * 10))),
+    m: levels.map((l) => members.map((s) => hs0.map((ms) => r1(hourAt(l.elevM, { q: s.qpf[at(s, ms)], t: s.temp[at(s, ms)], at: s.at }).snow)))),
+  };
+  return { t0, days: days.slice(0, n), q, m, today };
 }
 export function buildEns(json, dests, nowMs = Date.now()) {
   const s = ensSeries(json, dests);
@@ -341,19 +350,24 @@ export function ensView(e, r, li) {
   const mem = e?.m?.[li];
   if (!mem || mem.length < ENS_MIN || !e.days?.length || !e.q) return null;
   const at = r.days.map((y) => e.days.indexOf(y.day));
+  // today's figures from the hour the blend starts at, where that is later than the ensemble's own start
+  const skip = e.today && r.hourly?.t0 > e.t0 ? Math.round((r.hourly.t0 - e.t0) / H) : 0;
+  const rest = (row) => row.slice(skip).reduce((s, v) => s + v, 0);
+  const qOf = (i, j) => (j === 0 && skip ? rest(e.today.q[i]) : e.q[i][j]);
+  const mOf = (i, j) => (j === 0 && skip ? rest(e.today.m[li][i]) : mem[i][j]);
   const water = r.days.map((y) => (y.swe?.[li] == null || y.snow[li] == null ? null : y.swe[li] + (y.rain?.[li] ?? 0)));
   let blend = 0;
   let ens = 0;
   at.slice(0, 10).forEach((j, d) => {
     if (j < 0 || water[d] == null) return;
     blend += water[d];
-    ens += e.q.reduce((s, row) => s + row[j], 0) / e.q.length / 10;
+    ens += e.q.reduce((s, _, i) => s + qOf(i, j), 0) / e.q.length / 10;
   });
   const k = blend >= ENS_K_FLOOR && ens >= ENS_K_FLOOR ? clamp(blend / ens, ENS_K[0], ENS_K[1]) : 1;
   const vals = at.map((j, d) => {
     if (j < 0) return null;
     const per = water[d] >= ENS_WET ? r.days[d].snow[li] / water[d] : null; // mm of snow per mm of water
-    return mem.map((row, i) => k * (per == null ? row[j] : (e.q[i][j] / 10) * per));
+    return mem.map((_, i) => k * (per == null ? mOf(i, j) : (qOf(i, j) / 10) * per));
   });
   return { k: Math.round(k * 100) / 100, n: mem.length, vals };
 }
