@@ -3,8 +3,9 @@
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { DESTINATIONS } from '../js/config.js';
 import { CC_URL, normalizeChain, incidentDir } from '../js/normalize.js';
-import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, recentChain, messageSigns, pastField } from './lib.mjs';
-import { chainFor, chainOn, roadsOf, isDetour, historyFile, pastFile } from '../js/logic.js';
+import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, recentChain, messageSigns, pastField, SNOW_EVERY_MS, addSnowHistory } from './lib.mjs';
+import { chainFor, chainOn, roadsOf, isDetour, historyFile, pastFile, dayKey } from '../js/logic.js';
+import { omUrl, buildSnow } from '../js/snow.js';
 
 const UA = 'tahoe-trip-planner (personal trip dashboard, github pages)';
 const pad = (d) => String(d).padStart(2, '0');
@@ -364,6 +365,7 @@ async function drive(dest, prevFile) {
 // ---------- main ----------
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
 let history = await published('history');
+const files = {}; // each destination's new data file, for the snowfall forecast below
 for (const dest of DESTINATIONS) {
   const status = {};
   const f = dest.feeds;
@@ -435,8 +437,44 @@ for (const dest of DESTINATIONS) {
     await writeFile(new URL(`../data/${pastFile(dest)}.json`, import.meta.url), JSON.stringify(recentChain(hist)));
   }
   await writeFile(new URL(`../data/${dest.id}.json`, import.meta.url), JSON.stringify(out));
+  files[dest.id] = out;
   console.log(dest.id, Object.entries(status).map(([k, v]) => `${k}:${v.ok ? 'ok' : 'FAIL'}`).join(' '),
     `chain=${ch.length} cams=${cm.length} closures=${cl.length} incidents=${inc.length} alerts=${al.length} weather=${Object.keys(weather).length}`,
     tomtom ? `tomtom: ${ttCalls} requests this run, ${tomtom.n} today (${tomtom.day} UTC), ${tomtom.monthN} of ${MONTHLY_QUOTA} in ${tomtom.month}${tomtom.prev ? `, ${tomtom.prev.n} on ${tomtom.prev.day}` : ''}` : '',
     dr ? `drive: out ${Math.round(dr.out.sec / 60)}min back ${Math.round(dr.back.sec / 60)}min hourly=${dr.hourly.out.length} (${Math.round((Date.now() - dr.hourlyAt) / 6e4)}min old) long=${dr.long?.out.length ?? 0} (${Math.round((Date.now() - (dr.longAt || 0)) / 6e4)}min old)` : dest.driveTimes !== 'tomtom' ? 'drive: not fetched (Google Maps link)' : TT_KEY ? 'drive: FAILED' : 'drive: no TOMTOM_KEY');
+}
+
+// ---------- snowfall, 15 days, several models ----------
+// data/snow.json: every resort's snowfall for the next 15 days (js/snow.js says how it is worked out). One
+// request to Open-Meteo for all resorts and models (it counts as about 6 of the 10,000 a day the free
+// service allows), once an hour: the models themselves are renewed every 1 to 6 hours. The limit is counted
+// per address and GitHub's runners share theirs, so a refusal (HTTP 429) is to be expected now and then:
+// the last file is then published again, marked with the error, and the page fetches the forecast itself
+// once that file is a few hours old.
+// data/snow-history.json: once a day, what each model said for the 15 days ahead and what the SNOTEL
+// stations measured, kept to set the terrain factors and the snow ratio once a few storms have passed.
+{
+  const prev = await published('snow');
+  let snow = prev;
+  if (!prev?.at || Date.now() - prev.at >= SNOW_EVERY_MS) {
+    try {
+      snow = { ...buildSnow(await get(omUrl(DESTINATIONS), { tries: 2 }), DESTINATIONS, files), status: { ok: true, at: Date.now() } };
+    } catch (e) {
+      console.error(`[snow] ${e.message}`);
+      if (prev) snow = { ...prev, status: { ok: false, error: String(e.message).slice(0, 200), at: Date.now() } };
+    }
+  }
+  if (snow) await writeFile(new URL('../data/snow.json', import.meta.url), JSON.stringify(snow));
+  const hist = await published('snow-history');
+  const top = (r) => Object.fromEntries(Object.entries(r.models).map(([id, days]) => [id, days.map((x) => (x ? x[0] : null))]));
+  const next = snow?.status?.ok && snow.at === snow.status.at
+    ? addSnowHistory(hist, {
+      day: dayKey(snow.at),
+      at: snow.at,
+      f: Object.fromEntries(Object.entries(snow.resorts).map(([id, r]) => [id, top(r)])),
+      o: Object.fromEntries(DESTINATIONS.map((d) => [d.id, (files[d.id].snotel?.stations || []).map((x) => [x.depth, x.water24])])),
+    })
+    : hist;
+  if (next) await writeFile(new URL('../data/snow-history.json', import.meta.url), JSON.stringify(next));
+  console.log('snow', snow ? `${snow.status?.ok ? 'ok' : 'FAIL'} (${Math.round((Date.now() - snow.at) / 6e4)} min old)` : 'none', `history=${next?.rows.length ?? 0}`);
 }

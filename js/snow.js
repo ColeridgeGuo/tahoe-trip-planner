@@ -1,0 +1,223 @@
+// Snowfall for the next 15 days at each resort, from several weather models. Pure: no DOM, no network.
+// Used by the fetch script (which writes data/snow.json) and by the page when that file is missing or old.
+//
+// The models are read through Open-Meteo (https://open-meteo.com, CC BY 4.0, free for non-commercial use,
+// no key). Its own `snowfall` is the precipitation times a fixed 7:1 whatever the temperature, and one grid
+// cell gives the top and the bottom of a mountain the same precipitation, so neither is used as is. From
+// each model only the water (mm per hour), the temperature and the freezing level are taken, and the snow
+// is worked out here for three elevations of each resort:
+//   1. temperature at the elevation: the model's, moved along a fixed lapse rate;
+//   2. rain or snow: the snow level is taken 300 m under the freezing level (the model's own, or where the
+//      model has none, the height at which the lapse rate reaches 0 °C); precipitation turns from rain to
+//      snow across 300 m centred on it;
+//   3. snow-to-water ratio from the temperature at the elevation: 7:1 at freezing, 11:1 at -5 °C, 15:1 at
+//      -10 °C, never above 16:1 (Sierra snow is on the wet side);
+//   4. a factor per model for terrain, 1 until measured snow says otherwise (TERRAIN).
+// The figures are starting values taken from general practice, not yet checked against the SNOTEL stations.
+import { dayKey } from './logic.js';
+
+const H = 36e5;
+export const SNOW_DAYS = 15;
+export const SNOW_HOURS = 48;
+export const LAPSE = 6 / 1000; // °C per metre
+const SL_UNDER = 300; // snow level this far under the freezing level, m
+const SL_BAND = 300; // rain turns to snow across this much height, m
+
+// `om` is the model's name at Open-Meteo. `nws` is the National Weather Service grid forecast the rest of
+// the app already fetches (forecaster-edited, 7 days); it joins as one more model.
+export const SNOW_MODELS = [
+  { id: 'hrrr', om: 'gfs_hrrr', name: 'HRRR' },
+  { id: 'nbm', om: 'ncep_nbm_conus', name: 'NBM' },
+  { id: 'nws', name: 'NWS' },
+  { id: 'ecmwf', om: 'ecmwf_ifs025', name: 'ECMWF' },
+  { id: 'gfs', om: 'gfs_seamless', name: 'GFS' },
+  { id: 'gem', om: 'gem_seamless', name: 'GEM' },
+  { id: 'icon', om: 'icon_seamless', name: 'ICON' },
+];
+export const TERRAIN = { hrrr: 1, nbm: 1, nws: 1, ecmwf: 1, gfs: 1, gem: 1, icon: 1 };
+// How much each model counts on day `d` (0 = today). The high-resolution and bias-corrected ones lead at
+// first; from the second week only the global models reach that far.
+export function weight(id, d) {
+  if (id === 'hrrr') return 3;
+  if (id === 'nbm' || id === 'nws') return d < 7 ? 3 : 2;
+  if (id === 'ecmwf') return d < 2 ? 2 : 3;
+  if (id === 'gfs') return d < 2 ? 1 : 2;
+  return 1;
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const r1 = (v) => Math.round(v * 10) / 10;
+export const ratio = (tC) => clamp(7 - 0.8 * tC, 5, 16);
+// Share of the precipitation that falls as snow at `elev`, given the snow level.
+export const snowShare = (elev, snowLevel) => clamp((elev - (snowLevel - SL_BAND / 2)) / SL_BAND, 0, 1);
+// One hour of one model at one elevation: mm of new snow (depth), the temperature there, and the snow level.
+//   q mm of water, t °C at `at` metres, fl the model's freezing level or sl its snow level (either may be null)
+export function hourAt(elev, { q, t, at, fl, sl }) {
+  const temp = t + (at - elev) * LAPSE;
+  const level = sl ?? (fl ?? at + t / LAPSE) - SL_UNDER;
+  return { snow: (q || 0) * snowShare(elev, level) * ratio(temp), temp, level, q: q || 0 };
+}
+
+// The elevations of a resort, top first.
+export const levelsOf = (dest) => ['top', 'mid', 'base'].map((id) => ({ id, elevM: dest.resort.elev[id] }));
+
+// One request for every resort and model: hourly, 16 days, at each resort's top elevation.
+export function omUrl(dests) {
+  const pt = (d) => d.route.points.find((p) => p.id === d.resort.summitPoint);
+  const q = new URLSearchParams({
+    latitude: dests.map((d) => pt(d).lat).join(','),
+    longitude: dests.map((d) => pt(d).lon).join(','),
+    elevation: dests.map((d) => d.resort.elev.top).join(','),
+    hourly: 'temperature_2m,precipitation,freezing_level_height',
+    models: SNOW_MODELS.filter((m) => m.om).map((m) => m.om).join(','),
+    forecast_days: '16',
+    timeformat: 'unixtime',
+    timezone: 'GMT',
+  });
+  return `https://api.open-meteo.com/v1/forecast?${q.toString().replaceAll('%2C', ',')}`;
+}
+
+// A model's forecast as hourly arrays from `t0`: { t0, at (m), temp, qpf, fl?, sl? }.
+// Open-Meteo answers with one object per place (a bare object when there is one place), each field named
+// `<variable>_<model>`; a model that does not have a variable sends nulls.
+export function omSeries(json, dests) {
+  const list = Array.isArray(json) ? json : [json];
+  if (list.length !== dests.length || list.some((x) => !x?.hourly?.time?.length)) throw new Error('unexpected answer from Open-Meteo');
+  const out = {};
+  dests.forEach((d, i) => {
+    const h = list[i].hourly;
+    const at = d.resort.elev.top;
+    out[d.id] = {};
+    for (const m of SNOW_MODELS) {
+      if (!m.om) continue;
+      const temp = h[`temperature_2m_${m.om}`];
+      const qpf = h[`precipitation_${m.om}`];
+      const fl = h[`freezing_level_height_${m.om}`];
+      if (!temp || !qpf || !temp.some((v) => v != null)) continue;
+      out[d.id][m.id] = { t0: h.time[0] * 1000, at, temp, qpf, fl: fl?.some((v) => v != null) ? fl : null };
+    }
+  });
+  return out;
+}
+// The NWS grid forecast of a destination's summit point (from its data file) in the same shape.
+export function nwsSeries(data, dest) {
+  const w = data?.weather?.[dest.resort.summitPoint];
+  if (!w?.temp || !w.qpf || w.elevM == null) return null;
+  return { t0: data.t0, at: w.elevM, temp: w.temp, qpf: w.qpf, sl: w.snowLevel || null };
+}
+
+function weightedMedian(pairs) {
+  const p = pairs.filter((x) => x.w > 0).sort((a, b) => a.v - b.v);
+  const total = p.reduce((s, x) => s + x.w, 0);
+  let acc = 0;
+  for (let i = 0; i < p.length; i++) {
+    acc += p[i].w;
+    if (acc > total / 2) return p[i].v;
+    if (acc === total / 2) return (p[i].v + p[i + 1].v) / 2;
+  }
+  return null;
+}
+const weightedMean = (pairs) => {
+  const p = pairs.filter((x) => x.w > 0 && x.v != null);
+  const total = p.reduce((s, x) => s + x.w, 0);
+  return total ? p.reduce((s, x) => s + x.v * x.w, 0) / total : null;
+};
+
+// The forecast of one resort from its models' series ({ id: series }).
+//   days[d]   { day: 'YYYY-MM-DD' (Pacific), snow: [top, mid, base] mm, lo, hi: the same from the lowest and
+//               highest model, n: models that cover the day }. Today counts from the current hour.
+//   models    { id: [[top, mid, base] | null per day] }: null where the model does not cover the whole day
+//   hourly    the next 48 hours: snow[level][h] mm, temp[level][h] °C, water[h] mm of precipitation, sl[h] snow level m
+// A day's figure is the weighted median of the models' totals for it, so one model far from the others
+// does not move it. The hourly figures are the weighted mean, scaled so that each day adds up to its total.
+export function resortSnow(dest, series, nowMs = Date.now()) {
+  const levels = levelsOf(dest);
+  const t0 = Math.floor(nowMs / H) * H;
+  const hours = [];
+  const dayList = [];
+  for (let ms = t0; dayList.length <= SNOW_DAYS; ms += H) {
+    const day = dayKey(ms);
+    if (dayList.at(-1) !== day) dayList.push(day);
+    if (dayList.length <= SNOW_DAYS) hours.push({ ms, d: dayList.length - 1 });
+  }
+  dayList.length = SNOW_DAYS;
+  const ids = SNOW_MODELS.map((m) => m.id).filter((id) => series[id]);
+  // per model: per hour, per level
+  const perHour = {};
+  const models = {};
+  for (const id of ids) {
+    const s = series[id];
+    const k = TERRAIN[id] ?? 1;
+    perHour[id] = hours.map(({ ms }) => {
+      const i = Math.round((ms - s.t0) / H);
+      const t = s.temp[i];
+      const q = s.qpf[i];
+      if (i < 0 || t == null || q == null) return null;
+      const src = { q: q * k, t, at: s.at, fl: s.fl?.[i], sl: s.sl?.[i] };
+      return levels.map((l) => hourAt(l.elevM, src));
+    });
+    models[id] = dayList.map((_, d) => {
+      const hs = perHour[id].filter((_, j) => hours[j].d === d);
+      return hs.length && hs.every(Boolean) ? levels.map((_, li) => r1(hs.reduce((sum, h) => sum + h[li].snow, 0))) : null;
+    });
+  }
+  const days = dayList.map((day, d) => {
+    const have = ids.filter((id) => models[id][d] && weight(id, d) > 0);
+    const at = (li, f) => (have.length ? r1(f(have.map((id) => ({ v: models[id][d][li], w: weight(id, d) })))) : null);
+    return {
+      day,
+      snow: levels.map((_, li) => at(li, weightedMedian)),
+      lo: levels.map((_, li) => at(li, (p) => Math.min(...p.map((x) => x.v)))),
+      hi: levels.map((_, li) => at(li, (p) => Math.max(...p.map((x) => x.v)))),
+      n: have.length,
+    };
+  });
+  // hourly, next 48 h
+  const hh = hours.slice(0, SNOW_HOURS);
+  const mean = (j, f) => weightedMean(ids.map((id) => ({ v: perHour[id][j] ? f(perHour[id][j]) : null, w: weight(id, hh[j].d) })));
+  const raw = levels.map((_, li) => hh.map((_, j) => mean(j, (h) => h[li].snow)));
+  const snow = raw.map((row, li) => row.map((v, j) => {
+    if (v == null) return null;
+    const d = hh[j].d;
+    // Scale to the day's total only where the whole day is inside these 48 hours.
+    const whole = hours.filter((x) => x.d === d).length === hh.filter((x) => x.d === d).length;
+    const sum = row.reduce((s, x, jj) => s + (hh[jj].d === d ? x || 0 : 0), 0);
+    const want = days[d]?.snow[li];
+    return r1(whole && sum > 0 && want != null ? (v * want) / sum : v);
+  }));
+  const rnd = (v) => (v == null ? null : r1(v));
+  return {
+    levels,
+    days,
+    models,
+    hourly: {
+      t0,
+      snow,
+      temp: levels.map((_, li) => hh.map((_, j) => rnd(mean(j, (h) => h[li].temp)))),
+      water: hh.map((_, j) => rnd(mean(j, (h) => h[0].q))),
+      sl: hh.map((_, j) => { const v = mean(j, (h) => h[0].level); return v == null ? null : Math.round(v / 10) * 10; }),
+    },
+  };
+}
+
+// The whole file: { at, resorts: { id: resortSnow } }. `nws` maps a destination id to its data file (or to
+// nothing, where the NWS forecast is not on hand).
+export function buildSnow(json, dests, nws = {}, nowMs = Date.now()) {
+  const om = omSeries(json, dests);
+  const resorts = {};
+  for (const d of dests) {
+    const n = nwsSeries(nws[d.id], d);
+    resorts[d.id] = resortSnow(d, { ...om[d.id], ...(n ? { nws: n } : {}) }, nowMs);
+  }
+  return { at: nowMs, resorts };
+}
+
+// Totals for a run of days at one level: { total, lo, hi } in mm. lo and hi come from the models that
+// cover every day of the run (null with fewer than two of them); total is null if a day has no figure.
+export function snowWindow(r, li, from, to) {
+  const days = r.days.slice(from, to);
+  if (!days.length || days.some((d) => d.snow[li] == null)) return { total: null, lo: null, hi: null };
+  const total = r1(days.reduce((s, d) => s + d.snow[li], 0));
+  const sums = Object.values(r.models).map((m) => m.slice(from, to)).filter((m) => m.length === days.length && m.every(Boolean)).map((m) => m.reduce((s, x) => s + x[li], 0));
+  return sums.length < 2 ? { total, lo: null, hi: null } : { total, lo: r1(Math.min(...sums, total)), hi: r1(Math.max(...sums, total)) };
+}

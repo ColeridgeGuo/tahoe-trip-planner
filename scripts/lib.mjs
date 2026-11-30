@@ -340,3 +340,13 @@ export function stopTimes(route, way, timed) {
     return Math.round(a.travelTimeInSeconds + (b.travelTimeInSeconds - a.travelTimeInSeconds) * f);
   });
 }
+
+// ---------- snowfall forecast (js/snow.js) ----------
+export const SNOW_EVERY_MS = 55 * 6e4;
+export const SNOW_HISTORY_MAX = 250; // days
+// One row a day (the first forecast of each Pacific day), oldest first.
+export function addSnowHistory(hist, row) {
+  const rows = hist?.rows || [];
+  if (rows.some((r) => r.day === row.day)) return { rows };
+  return { rows: [...rows, row].slice(-SNOW_HISTORY_MAX) };
+}

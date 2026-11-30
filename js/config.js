@@ -76,6 +76,9 @@ export const DESTINATIONS = [
       basePoint: 'base',
       windLifts: { zh: 'Gondola 和山顶缆车', en: 'Gondola and summit lifts' }, // what a strong summit wind stops first
       summitPoint: 'summit',
+      // Top, middle and bottom of the lift-served mountain in metres (the resort's published figures), for the
+      // snowfall forecast (js/snow.js).
+      elev: { top: 3068, mid: 2530, base: 1993 },
       // SNOTEL stations whose measured snow the resort tab shows (NRCS; id is the station triplet, `where` says
       // where the station is relative to the resort).
       snotel: [
@@ -154,6 +157,9 @@ export const DESTINATIONS = [
       basePoint: 'town',
       windLifts: { zh: '高处缆车', en: 'Upper lifts' },
       summitPoint: 'summit',
+      // Top, middle and bottom of the lift-served mountain in metres (the resort's published figures), for the
+      // snowfall forecast (js/snow.js).
+      elev: { top: 2987, mid: 2680, base: 2377 },
       snotel: [
         { id: '1067:CA:SNTL', name: 'Carson Pass', where: { zh: '雪场以东 5 公里', en: '3 mi east of the resort' }, elevFt: 8360 },
       ],
@@ -229,6 +235,9 @@ export const DESTINATIONS = [
       basePoint: 'town',
       windLifts: { zh: 'Gondola 和山顶缆车', en: 'Gondola and summit lifts' },
       summitPoint: 'summit',
+      // Top, middle and bottom of the lift-served mountain in metres (the resort's published figures), for the
+      // snowfall forecast (js/snow.js).
+      elev: { top: 2624, mid: 2280, base: 1929 },
       snotel: [
         { id: '834:CA:SNTL', name: 'Truckee #2', where: { zh: '雪场西北 6 公里，低处', en: '4 mi northwest, low down' }, elevFt: 6500 },
         { id: '784:CA:SNTL', name: 'Palisades Tahoe', where: { zh: '西南 16 公里，高处', en: '10 mi southwest, high up' }, elevFt: 8010 },
