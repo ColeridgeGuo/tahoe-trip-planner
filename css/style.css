@@ -190,6 +190,7 @@ dialog h2{margin:0 0 0.375rem;font-size:1.0625rem}dialog h3{margin:1rem 0 0.5rem
 .camdlg img,.camdlg video{width:100%;border-radius:0.625rem;display:block;margin:0.5rem 0;background:var(--soft);min-height:7.5rem}
 .camdlg video{aspect-ratio:16/9;background:#000;object-fit:contain}
 .camdlg .links button{border:0;background:var(--soft);padding:0.5rem 0.75rem;border-radius:0.5625rem;font-size:0.8438rem}
+footer a{color:inherit}#snowsrc:empty{display:none}
 footer{max-width:60rem;margin:auto;padding:0.25rem 1.25rem 1rem;font-size:0.7188rem;color:var(--mute);display:grid;gap:2px}
 .factors li>div{flex:1;min-width:0}
 

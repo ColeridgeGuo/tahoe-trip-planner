@@ -309,6 +309,7 @@ function renderChrome() {
   off.hidden = !(S.offline && S.data);
   if (!off.hidden) off.textContent = t('offline', { when: fWhen(S.data.generatedAt), ago: fAgo(S.data.generatedAt) });
   $('#foot').textContent = t('srcs');
+  if (S.tab !== 'resort') $('#snowsrc').textContent = ''; // the snow cards fill it in
   // TomTom requests used this month, as counted by the fetch script. Close to the allowance it also shows
   // as a banner, which can be put away for that month and level on this device.
   const q = S.data && L.quotaState(S.data.tomtom);
@@ -786,6 +787,7 @@ function snowCards(d) {
   loadSnow();
   // From today on: a file from before midnight still begins with yesterday (SN.fromToday).
   const r = SN.fromToday(SNOW.data?.resorts?.[d.id]);
+  if (!r) $('#snowsrc').textContent = '';
   if (!r) return card('snow', t('snowTitle'), `<p class="muted">${SNOW.failed || SNOW.data ? t('snowNone') : t('loading')}</p>`);
   const li = S.snowLevel;
   const WIN = [[0, 5], [5, 10], [10, 15]];
@@ -812,8 +814,9 @@ function snowCards(d) {
   <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span></div>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
-  const note = `<p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>
-    <p class="note">${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</p>`;
+  const note = `<p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
+  // Which models and where they come from goes in the page footer, with the other sources.
+  $('#snowsrc').innerHTML = `${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`;
   // the next 48 hours at the same elevation
   const h = r.hourly;
   const elev = r.levels[li].elevM;
