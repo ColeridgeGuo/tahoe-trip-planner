@@ -140,6 +140,12 @@ tr.best th{color:var(--accent)}.star{color:var(--accent)!important;font-weight:6
 .sbar u{position:absolute;left:50%;width:1.5px;margin-left:-0.75px;background:var(--ink);opacity:.7;text-decoration:none}
 .sd{margin-top:0.1875rem;color:var(--mute)}.sdd{color:var(--mute);font-size:0.625rem}
 .sb.we .sd,.sb.we .sdd,.sb.now .sd,.sb.now .sdd{color:var(--ink);font-weight:600}
+.sp{height:0.875rem;margin-top:0.125rem;font-size:0.5938rem;color:var(--snow);font-weight:600}
+.sstory{margin:0.625rem 0 0;font-size:0.9062rem;font-weight:600;line-height:1.4}
+.ssum em{display:block;font-style:normal;font-size:0.6562rem;color:var(--mute);white-space:nowrap}
+.smod{font-size:0.75rem}.smod th,.smod td{padding:0.3125rem 0.1875rem}.smod thead th{font-size:0.6562rem;color:var(--mute);font-weight:600;border-top:0}
+.smod tbody th{text-align:left;font-weight:400;color:var(--mute)}.smod td.nil{color:var(--mute);opacity:.45}.smod td.big{color:var(--powder);font-weight:600}
+.smod .bl{background:var(--soft);font-weight:600;color:var(--ink)}.smod td.bl.big{color:var(--powder)}.smod td.bl.nil{color:var(--mute)}.smod tr.cut>*{border-top:1px dashed var(--mute)}
 /* roads */
 .rows li{display:flex;gap:0.625rem;padding:0.5rem 0;border-top:1px solid var(--line);align-items:flex-start}
 .rows li:first-child{border-top:0}

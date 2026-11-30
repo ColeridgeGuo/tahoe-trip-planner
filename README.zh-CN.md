@@ -96,7 +96,7 @@
 | [CHP](https://cad.chp.ca.gov/) | 交通事故 | 不要 |
 | [NWS](https://www.weather.gov/documentation/services-web-api) | 网格预报和天气预警 | 不要 |
 | [NRCS SNOTEL](https://wcc.sc.egov.usda.gov/) | 实测积雪深度和雪水量 | 不要 |
-| [Open-Meteo](https://open-meteo.com/) | 15 天降雪预报用的天气模型（HRRR、NBM、ECMWF、GFS、GEM、ICON）；CC BY 4.0，非商业用途免费 | 不要 |
+| [Open-Meteo](https://open-meteo.com/) | 15 天降雪预报用的天气模型（HRRR、NBM、ECMWF、GFS、GEM、ICON）和 ECMWF 集合预报；CC BY 4.0，非商业用途免费 | 不要 |
 
 估算仅供参考，上路前以官方信息为准。
 
@@ -151,7 +151,7 @@ flowchart LR
 <details>
 <summary><b>实测积雪和历史记录</b></summary>
 
-- “雪场”页最上面是页面顶部所选雪场未来 15 天的降雪，分山顶、山腰、山脚，另有 48 小时逐小时。每小时通过 Open-Meteo 读一次多个模型，再加上 NWS 预报；降雪量是用各模型的降水量、气温和冰点高度在这里换算的（Open-Meteo 自带的降雪量固定按 7:1），每天取各模型的加权中位数，最低和最高作为范围（`js/snow.js`）。雪水比和雪线的参数是起始值，还没用实测校准；`data/snow-history.json` 每天存一行留作校准。定时抓取被拒绝时（Open-Meteo 的每日上限按地址算，GitHub 的地址是共用的），文件超过 4 小时后页面会自己向 Open-Meteo 取。 柱子按颜色分：蓝色是一般的雪，橙色是当天 6 英寸（15 厘米）以上，紫色是雨夹雪（`js/snow.js` 的 `dayKind`）。
+- “雪场”页最上面是页面顶部所选雪场未来 15 天的降雪，分山顶、山腰、山脚，另有 48 小时逐小时。每小时通过 Open-Meteo 读一次多个模型，再加上 NWS 预报；降雪量是用各模型的降水量、气温和冰点高度在这里换算的（Open-Meteo 自带的降雪量固定按 7:1），每天取各模型的加权中位数，最低和最高作为范围（`js/snow.js`）。雪水比和雪线的参数是起始值，还没用实测校准；`data/snow-history.json` 每天存一行留作校准。定时抓取被拒绝时（Open-Meteo 的每日上限按地址算，GitHub 的地址是共用的），文件超过 4 小时后页面会自己向 Open-Meteo 取。 柱子按颜色分：蓝色是一般的雪，橙色是当天 6 英寸（15 厘米）以上，紫色是雨夹雪（`js/snow.js` 的 `dayKind`）。 每三小时另读一次 ECMWF 集合预报（51 个成员），随 `data/snow.json` 的 `ens` 一起发布：柱上的细线和三段合计的范围取成员里中间 80%，并给出当天超过 1 英寸、每段超过 6 英寸的可能；成员只取降水量，按当天综合结果的雪水比换成雪，再整体缩放到综合结果的降水量（`ensView`）。卡片最上面一句话说出未来 10 天最大的一场雪（`snowStory`），最下面的“各模型对比”逐天列出每个模型。页面自己取数时没有集合预报，范围退回各模型的最低到最高。
 - “雪场”页在预报旁边显示实测积雪：雪深、24 和 48 小时的变化、24 小时的雪水量，来自 `js/config.js` 里 `resort.snotel` 列出的 NRCS SNOTEL 站（每个目的地每小时一次免费请求，不要密钥）。雪深也记在 `data/history.json` 里（`sd`）。
 - `data/history.json` 按小时记录每个方向实际的链条管制等级，旁边是那个小时预报的降雪和气温（保留整个雪季；页面只读 `data/past-<雪场>.json` 里最近三天的链条等级）。用来拿真实的风暴校准降雪阈值。每行还记下各方向的实时车程和山路段花的分钟数（`d`、`m`），以后用实测数字替换估计的雪天延误。
 

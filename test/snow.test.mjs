@@ -190,3 +190,96 @@ describe('the colour of a day', () => {
     assert.equal(SN.dayKind(r.days[1], 0), 'big');
   });
 });
+
+describe('the ensemble', () => {
+  // `n` members for every destination: member i says `q(i, hour)` mm of water each hour at `t` °C at the top
+  const ensAnswer = (n, q, t = -5, len = 349) => DESTINATIONS.map(() => {
+    const hourly = { time: Array.from({ length: N }, (_, i) => (T0 + i * H) / 1000) };
+    for (let m = 0; m < n; m++) {
+      const tag = m ? `_member${String(m).padStart(2, '0')}` : '';
+      hourly[`temperature_2m${tag}`] = Array.from({ length: N }, (_, i) => (i < len ? t : null));
+      hourly[`precipitation${tag}`] = Array.from({ length: N }, (_, i) => (i < len ? q(m, i) : null));
+    }
+    return { hourly };
+  });
+  const blend = (q = () => 1, t = -5) => SN.buildSnow(answer(q, t), DESTINATIONS, {}, NOW).resorts[dest.id];
+
+  test('one request for every resort, the control run and the members', () => {
+    const u = new URL(SN.ensUrl(DESTINATIONS));
+    assert.equal(u.hostname, 'ensemble-api.open-meteo.com');
+    assert.equal(u.searchParams.get('models'), SN.ENS_MODEL);
+    assert.equal(u.searchParams.get('latitude').split(',').length, DESTINATIONS.length);
+    assert.equal(SN.ensSeries(ensAnswer(51, () => 1), DESTINATIONS)[dest.id].length, 51);
+    assert.throws(() => SN.ensSeries([{ hourly: { time: [] } }], DESTINATIONS));
+  });
+  test('whole days only, as water and as snow per member', () => {
+    const e = SN.buildEns(ensAnswer(12, (m) => m), DESTINATIONS, NOW).resorts[dest.id];
+    // 349 hours from midnight UTC on the 1st end in the afternoon of the 15th, Pacific: 14 whole days
+    assert.equal(e.days.length, 14);
+    assert.equal(e.days[0], '2026-12-01');
+    assert.equal(e.q.length, 12);
+    assert.equal(e.q[3][1], 720); // 3 mm an hour for a day, in tenths
+    assert.equal(e.q[3][0], 480); // today from 8 in the morning
+    assert.equal(e.m[0][3][1], 792); // at -5 °C, 11:1
+    assert.equal(e.m.length, 3);
+  });
+  test('the members take the blend\'s snow per water, and its total', () => {
+    const r = blend(() => 1); // 24 mm of water a day, 264 mm of snow at the top
+    const e = SN.buildEns(ensAnswer(11, (m) => m / 5), DESTINATIONS, NOW).resorts[dest.id]; // 0 to 2 mm an hour, 1 on average
+    const v = SN.ensView(e, r, 0);
+    assert.equal(v.k, 1);
+    assert.equal(v.n, 11);
+    assert.equal(v.vals[14], null); // the ensemble stops a day short
+    const d = SN.ensDay(v, 1, [264, 500]);
+    assert.ok(Math.abs(d.lo - 52.8) < 0.2 && Math.abs(d.hi - 475.2) < 0.2, JSON.stringify(d));
+    assert.equal(d.p[0], 6 / 11);
+    assert.equal(d.p[1], 1 / 11);
+    assert.equal(SN.ensDay(v, 14, [1]), null);
+  });
+  test('a coarse ensemble with half the water is scaled up to the blend', () => {
+    const r = blend(() => 1);
+    const e = SN.buildEns(ensAnswer(11, () => 0.5), DESTINATIONS, NOW).resorts[dest.id];
+    const v = SN.ensView(e, r, 0);
+    assert.equal(v.k, 2);
+    assert.equal(SN.ensDay(v, 1, [1]).lo, 264);
+  });
+  test('where the blend is dry the member\'s own snow stands', () => {
+    const r = blend(() => 0);
+    const e = SN.buildEns(ensAnswer(11, (m) => (m === 10 ? 1 : 0)), DESTINATIONS, NOW).resorts[dest.id];
+    const v = SN.ensView(e, r, 0);
+    assert.equal(v.k, 1);
+    assert.equal(SN.ensDay(v, 1, [100]).p[0], 1 / 11);
+    assert.equal(Math.max(...v.vals[1]), 264);
+  });
+  test('a run of days is added up member by member', () => {
+    const r = blend(() => 1);
+    // each member snows on one day of the first five only: every day has a wide range, the total has none
+    const e = SN.buildEns(ensAnswer(10, (m, i) => (Math.floor((i - 8) / 24) === m % 4 + 1 ? 2.5 : 0)), DESTINATIONS, NOW).resorts[dest.id];
+    const v = SN.ensView(e, r, 0);
+    const w = SN.ensWindow(v, 0, 5, [100]);
+    assert.ok(w.hi - w.lo < 1, JSON.stringify(w));
+    assert.equal(w.p[0], 1);
+    assert.ok(SN.ensDay(v, 1, [1]).hi - SN.ensDay(v, 1, [1]).lo > 100);
+    assert.equal(SN.ensWindow(v, 10, 15, [1]), null); // day 15 is missing
+  });
+  test('too few members, or none, say nothing', () => {
+    const r = blend();
+    assert.equal(SN.ensView(SN.buildEns(ensAnswer(5, () => 1), DESTINATIONS, NOW).resorts[dest.id], r, 0), null);
+    assert.equal(SN.ensView(undefined, r, 0), null);
+    assert.equal(SN.ensDay(null, 0, [1]), null);
+    assert.equal(SN.ensWindow(null, 0, 5, [1]), null);
+  });
+});
+
+describe('the snow worth a sentence', () => {
+  const r = (list) => ({ days: list.map((v) => ({ snow: [v], rain: [0], swe: [v / 10] })) });
+  test('the run of snowy days with the largest total', () => {
+    assert.deepEqual(SN.snowStory(r([30, 0, 100, 60, 0, 120]), 0), { from: 2, to: 3, total: 160, wet: false });
+    assert.equal(SN.snowStory(r([10, 20, 0, 5]), 0), null);
+  });
+  test('only the first ten days, and rain in it is said', () => {
+    assert.equal(SN.snowStory(r([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300]), 0), null);
+    const wet = { days: [{ snow: [60], rain: [8], swe: [6] }] };
+    assert.equal(SN.snowStory(wet, 0).wet, true);
+  });
+});

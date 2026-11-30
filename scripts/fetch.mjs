@@ -3,9 +3,9 @@
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { DESTINATIONS } from '../js/config.js';
 import { CC_URL, normalizeChain, incidentDir } from '../js/normalize.js';
-import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, recentChain, messageSigns, pastField, SNOW_EVERY_MS, addSnowHistory } from './lib.mjs';
+import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, recentChain, messageSigns, pastField, SNOW_EVERY_MS, ENS_EVERY_MS, addSnowHistory } from './lib.mjs';
 import { chainFor, chainOn, roadsOf, isDetour, historyFile, pastFile, dayKey } from '../js/logic.js';
-import { omUrl, buildSnow } from '../js/snow.js';
+import { omUrl, buildSnow, ensUrl, buildEns } from '../js/snow.js';
 
 const UA = 'tahoe-trip-planner (personal trip dashboard, github pages)';
 const pad = (d) => String(d).padStart(2, '0');
@@ -466,6 +466,20 @@ for (const dest of DESTINATIONS) {
       if (prev) snow = { ...prev, status: { ok: false, error: String(e.message).slice(0, 200), at: Date.now() } };
     }
   }
+  // The ensemble (51 runs of one model, for ranges and chances) rides in the same file under `ens`, and is
+  // asked for every third hour: one more request, about 0.6 MB. A failure keeps the last one; the page
+  // leaves out one that has grown old (js/app.js).
+  if (snow) {
+    let ens = prev?.ens || null;
+    if (!ens?.at || Date.now() - ens.at >= ENS_EVERY_MS) {
+      try {
+        ens = buildEns(await get(ensUrl(DESTINATIONS), { tries: 2 }), DESTINATIONS);
+      } catch (e) {
+        console.error(`[snow ensemble] ${e.message}`);
+      }
+    }
+    snow = { ...snow, ...(ens ? { ens } : {}) };
+  }
   if (snow) await writeFile(new URL('../data/snow.json', import.meta.url), JSON.stringify(snow));
   const hist = await published('snow-history');
   const top = (r) => Object.fromEntries(Object.entries(r.models).map(([id, days]) => [id, days.map((x) => (x ? x[0] : null))]));
@@ -478,5 +492,5 @@ for (const dest of DESTINATIONS) {
     })
     : hist;
   if (next) await writeFile(new URL('../data/snow-history.json', import.meta.url), JSON.stringify(next));
-  console.log('snow', snow ? `${snow.status?.ok ? 'ok' : 'FAIL'} (${Math.round((Date.now() - snow.at) / 6e4)} min old)` : 'none', `history=${next?.rows.length ?? 0}`);
+  console.log('snow', snow ? `${snow.status?.ok ? 'ok' : 'FAIL'} (${Math.round((Date.now() - snow.at) / 6e4)} min old)` : 'none', `ensemble=${snow?.ens ? `${Math.round((Date.now() - snow.ens.at) / 6e4)} min old` : 'none'}`, `history=${next?.rows.length ?? 0}`);
 }

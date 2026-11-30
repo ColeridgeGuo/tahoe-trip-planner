@@ -343,6 +343,7 @@ export function stopTimes(route, way, timed) {
 
 // ---------- snowfall forecast (js/snow.js) ----------
 export const SNOW_EVERY_MS = 55 * 6e4;
+export const ENS_EVERY_MS = 175 * 6e4; // the ensemble: every third hour is plenty, it is renewed four times a day
 export const SNOW_HISTORY_MAX = 250; // days
 // One row a day (the first forecast of each Pacific day), oldest first.
 export function addSnowHistory(hist, row) {

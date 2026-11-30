@@ -264,3 +264,133 @@ export function dayKind(day, li) {
   if (rain >= RAIN_MM && rain >= 0.25 * (rain + (day.swe?.[li] ?? snow / 10))) return 'mix';
   return snow >= SNOW_BIG ? 'big' : 'snow';
 }
+
+// ---------- the ensemble: how sure the forecast is ----------
+// One model run many times from slightly different starts (ECMWF, 51 members, 15 days). The spread of the
+// members says how far a day can go either way, and the share of them above a depth is the chance of it.
+// Kept per resort, per member and day, so that the page can add days up member by member (the range of a
+// five-day total is not the sum of the days' ranges):
+//   { days: ['YYYY-MM-DD'], q: [member][day] water in 0.1 mm, m: [level][member][day] snow in mm }
+// `m` is the member's own snow, worked out like a model above but from water and temperature alone (the
+// ensemble has no freezing level); ensView() says when it is used.
+export const ENS_MODEL = 'ecmwf_ifs025';
+export function ensUrl(dests) {
+  const pt = (d) => d.route.points.find((p) => p.id === d.resort.summitPoint);
+  const q = new URLSearchParams({
+    latitude: dests.map((d) => pt(d).lat).join(','),
+    longitude: dests.map((d) => pt(d).lon).join(','),
+    elevation: dests.map((d) => d.resort.elev.top).join(','),
+    hourly: 'temperature_2m,precipitation',
+    models: ENS_MODEL,
+    forecast_days: '16',
+    timeformat: 'unixtime',
+    timezone: 'GMT',
+  });
+  return `https://ensemble-api.open-meteo.com/v1/ensemble?${q.toString().replaceAll('%2C', ',')}`;
+}
+// The members of each resort as series ({ t0, at, temp, qpf }), the control run first. With one model asked
+// for, the fields are `temperature_2m` (the control) and `temperature_2m_member01` and so on.
+export function ensSeries(json, dests) {
+  const list = Array.isArray(json) ? json : [json];
+  if (list.length !== dests.length || list.some((x) => !x?.hourly?.time?.length)) throw new Error('unexpected answer from the Open-Meteo ensemble');
+  const out = {};
+  dests.forEach((d, i) => {
+    const h = list[i].hourly;
+    out[d.id] = Object.keys(h).filter((k) => /^temperature_2m(_member\d+)?$/.test(k)).map((k) => ({ t0: h.time[0] * 1000, at: d.resort.elev.top, temp: h[k], qpf: h[k.replace('temperature_2m', 'precipitation')] }))
+      .filter((s) => s.qpf && s.temp.some((v) => v != null));
+  });
+  return out;
+}
+// The days every member covers whole (today from the current hour), as mm of snow per level, member and day.
+export function resortEns(dest, members, nowMs = Date.now()) {
+  const levels = levelsOf(dest);
+  const t0 = Math.floor(nowMs / H) * H;
+  const days = [];
+  const hours = []; // per day, its hours
+  for (let ms = t0; ; ms += H) {
+    const day = dayKey(ms);
+    if (days.at(-1) !== day) { if (days.length === SNOW_DAYS) break; days.push(day); hours.push([]); }
+    hours.at(-1).push(ms);
+  }
+  const whole = (s, hs) => hs.every((ms) => { const i = Math.round((ms - s.t0) / H); return i >= 0 && s.temp[i] != null && s.qpf[i] != null; });
+  let n = 0;
+  while (n < days.length && members.length && members.every((s) => whole(s, hours[n]))) n++;
+  const sum = (s, hs, f) => hs.reduce((acc, ms) => acc + f(Math.round((ms - s.t0) / H)), 0);
+  const q = members.map((s) => hours.slice(0, n).map((hs) => Math.round(sum(s, hs, (i) => s.qpf[i]) * 10)));
+  const m = levels.map((l) => members.map((s) => hours.slice(0, n).map((hs) => Math.round(sum(s, hs, (i) => hourAt(l.elevM, { q: s.qpf[i], t: s.temp[i], at: s.at }).snow)))));
+  return { days: days.slice(0, n), q, m };
+}
+export function buildEns(json, dests, nowMs = Date.now()) {
+  const s = ensSeries(json, dests);
+  return { at: nowMs, resorts: Object.fromEntries(dests.map((d) => [d.id, resortEns(d, s[d.id], nowMs)])) };
+}
+
+// The ensemble lined up with a resort's forecast `r` at one level: per day of `r`, the members' snow in mm
+// (null where the ensemble has no such day). What is taken from a member is its water. It is turned into
+// snow the way the blend of the finer models turned that day's water into snow at this level (the blend
+// knows the freezing level, the ensemble does not), so that the range sits around the bar; on a day the
+// blend has under ENS_WET mm of water, or in a file without it, the member's own snow is used. The
+// ensemble's grid is coarse, so all of it is scaled by one factor `k` to carry the blend's water over the
+// days both have, up to the tenth (within ENS_K; 1 when either total is under ENS_K_FLOOR mm). Null with
+// fewer than ENS_MIN members.
+const ENS_MIN = 10;
+const ENS_K = [0.5, 3];
+const ENS_K_FLOOR = 5;
+const ENS_WET = 1;
+export function ensView(e, r, li) {
+  const mem = e?.m?.[li];
+  if (!mem || mem.length < ENS_MIN || !e.days?.length || !e.q) return null;
+  const at = r.days.map((y) => e.days.indexOf(y.day));
+  const water = r.days.map((y) => (y.swe?.[li] == null || y.snow[li] == null ? null : y.swe[li] + (y.rain?.[li] ?? 0)));
+  let blend = 0;
+  let ens = 0;
+  at.slice(0, 10).forEach((j, d) => {
+    if (j < 0 || water[d] == null) return;
+    blend += water[d];
+    ens += e.q.reduce((s, row) => s + row[j], 0) / e.q.length / 10;
+  });
+  const k = blend >= ENS_K_FLOOR && ens >= ENS_K_FLOOR ? clamp(blend / ens, ENS_K[0], ENS_K[1]) : 1;
+  const vals = at.map((j, d) => {
+    if (j < 0) return null;
+    const per = water[d] >= ENS_WET ? r.days[d].snow[li] / water[d] : null; // mm of snow per mm of water
+    return mem.map((row, i) => k * (per == null ? row[j] : (e.q[i][j] / 10) * per));
+  });
+  return { k: Math.round(k * 100) / 100, n: mem.length, vals };
+}
+const quantile = (sorted, q) => {
+  const p = (sorted.length - 1) * q;
+  const a = Math.floor(p);
+  return sorted[a] + (sorted[Math.min(a + 1, sorted.length - 1)] - sorted[a]) * (p - a);
+};
+// What the members say about a list of values (one per member): the middle 80 % as lo and hi, and the
+// chance, 0 to 1, of reaching each depth in `over` (mm).
+const ensSay = (v, over) => {
+  const s = [...v].sort((a, b) => a - b);
+  return { lo: r1(quantile(s, 0.1)), hi: r1(quantile(s, 0.9)), p: over.map((mm) => v.filter((x) => x >= mm).length / v.length) };
+};
+export const ensDay = (view, d, over) => (view?.vals[d] ? ensSay(view.vals[d], over) : null);
+// The same for the total of days `from` to `to`: each member's own total. Null if a day is missing.
+export function ensWindow(view, from, to, over) {
+  const days = view?.vals.slice(from, to);
+  if (!days || days.length < to - from || days.some((v) => !v)) return null;
+  return ensSay(days[0].map((_, i) => days.reduce((s, v) => s + v[i], 0)), over);
+}
+
+// The snow worth a sentence in the first `span` days at one level: the run of days of SNOW_DAY mm or more
+// with the largest total, as { from, to (last day, inclusive), total, wet (rain in it) }. Null without one.
+export const SNOW_DAY = 25.4;
+export function snowStory(r, li, span = 10) {
+  let best = null;
+  let cur = null;
+  r.days.slice(0, span).forEach((y, d) => {
+    const v = y.snow[li];
+    if (v != null && v >= SNOW_DAY) {
+      cur = cur || { from: d, to: d, total: 0, wet: false };
+      cur.to = d;
+      cur.total = r1(cur.total + v);
+      if (dayKind(y, li) === 'mix') cur.wet = true;
+      if (!best || cur.total > best.total) best = cur;
+    } else cur = null;
+  });
+  return best;
+}
