@@ -18,8 +18,8 @@ export const STR = {
     obsNote: '来自 NRCS SNOTEL 自动站，每小时一次，最新读数 {when}。“24 / 48 小时”是积雪深度的变化：新雪会压实，所以比实际下的少，融化或被风吹走时是负数。“24 小时降水”是这段时间落下的水量（雪水当量的增加），乘以雪水比（约 10）大致是新雪量。',
     wkTitle: '未来 7 天几点出发', wkOk: '预报无碍', wkCaution: '要小心', wkHeavy: '大雪', wkNogo: '别去',
     mapsLive: '在 Google Maps 看实时车程 ↗', mapsNav: '在 Google Maps 导航 ↗',
-    wkHintMaps: '颜色只看预报（降雪、预警、大风）。这个雪场不抓取车程，所以柱子一样高，也没有最快出发时间；实时车程请点上面的 Google Maps 链接。浅灰是已经过去的时间。点一格切到那个时间。',
-    wkHint: '颜色只看预报（降雪、预警、大风），柱子越高那个时间出发的车程越长。每天名字下面是 5–21 时之间最快的出发时间和车程（时:分），图上顶部多一道边的就是那一格，车程来自 TomTom；后几天每 2 小时一个预测点，中间按前后两点估算。浅灰是已经过去的时间，或暂时没有车程预测。点一格切到那个时间。',
+    wkHintMaps: '颜色只看预报（降雪、预警、大风）。这个雪场不抓取车程，所以柱子一样高；实时车程请点上面的 Google Maps 链接。浅灰是已经过去的时间。点一格切到那个时间。',
+    wkHint: '颜色只看预报（降雪、预警、大风），柱子越高那个时间出发的车程越长，车程来自 TomTom；后几天每 2 小时一个预测点，中间按前后两点估算。浅灰是已经过去的时间，或暂时没有车程预测。点一格切到那个时间。',
     alongTitle: '沿途经过时的天气', time: '时间', temp: '气温', snowRate: '降雪', snowLevel: '雪线', gust: '阵风', pop: '降水概率',
     f: { chain: '链条管制', closures: '封路 / 施工', incidents: 'CHP 事故', alerts: 'NWS 预警', snow: '垭口降雪', ice: '路面结冰', wind: '垭口大风', lift: '缆车停运风险', ev: '低温与续航', fresh: '数据新鲜度', drive: '车程', light: '天色' },
     m: {
@@ -136,8 +136,8 @@ export const STR = {
     obsNote: 'From NRCS SNOTEL automatic stations, hourly; latest reading {when}. "24 h / 48 h" is the change in snow depth: new snow settles, so it reads lower than what fell, and it is negative when snow melts or blows away. "Water, 24 h" is what fell in that time as water (the rise in snow water equivalent); times the snow ratio (about 10) it is roughly the new snow.',
     wkTitle: 'When to leave, next 7 days', wkOk: 'Forecast clear', wkCaution: 'Take care', wkHeavy: 'Heavy snow', wkNogo: 'Don\'t go',
     mapsLive: 'Live drive time in Google Maps ↗', mapsNav: 'Navigate in Google Maps ↗',
-    wkHintMaps: 'Colour is forecast only (snow, alerts, wind). Drive times are not fetched for this resort, so the bars are all the same height and no fastest departure is marked; open the Google Maps link above for the live drive time. Light grey is an hour already past. Tap a bar to switch to that time.',
-    wkHint: 'Colour is forecast only (snow, alerts, wind); a taller bar means a longer drive when leaving at that hour. Under each day is the fastest departure between 5 and 21 h with its drive time (h:mm), marked on the chart by an extra top edge; drive times are from TomTom. Later days have one forecast point every 2 hours and the hours between are estimated from the two around them. Light grey is an hour already past, or one with no drive forecast yet. Tap a bar to switch to that time.',
+    wkHintMaps: 'Colour is forecast only (snow, alerts, wind). Drive times are not fetched for this resort, so the bars are all the same height; open the Google Maps link above for the live drive time. Light grey is an hour already past. Tap a bar to switch to that time.',
+    wkHint: 'Colour is forecast only (snow, alerts, wind); a taller bar means a longer drive when leaving at that hour; drive times are from TomTom. Later days have one forecast point every 2 hours and the hours between are estimated from the two around them. Light grey is an hour already past, or one with no drive forecast yet. Tap a bar to switch to that time.',
     alongTitle: 'Weather as you pass through', time: 'Time', temp: 'Temp', snowRate: 'Snow', snowLevel: 'Snow level', gust: 'Gusts', pop: 'Precip chance',
     f: { chain: 'Chain control', closures: 'Closures / roadwork', incidents: 'CHP incidents', alerts: 'NWS alerts', snow: 'Snow on the pass', ice: 'Ice on the road', wind: 'Wind on the pass', lift: 'Lift wind-hold risk', ev: 'Cold and range', fresh: 'Data freshness', drive: 'Drive time', light: 'Daylight' },
     m: {

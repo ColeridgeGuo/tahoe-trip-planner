@@ -582,13 +582,13 @@ function weekHtml() {
     const wk = L.weekOverview(S.data, d, S.ix, dir, now, 5, 21, S.vehicle);
     const span = wk.hi - wk.lo;
     const ends = dir === 'out' ? [d.route.points[0], town] : [town, d.route.points[0]];
-    const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b><small>${r.best ? `${fHour(r.best.h)} ${fDur(r.best.drive.sec, true)}` : ''}</small>${dir === 'back' ? `<small class="wklast">${r.last ? t('wkLast', { h: fHour(r.last.h) }) : ''}</small>` : `<small class="wklast">${r.open ? t('wkOpen', { v: fClock(r.open.ms) }) : ''}</small>`}</div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
+    const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b>${dir === 'back' ? `<small class="wklast">${r.last ? t('wkLast', { h: fHour(r.last.h) }) : ''}</small>` : `<small class="wklast">${r.open ? t('wkOpen', { v: fClock(r.open.ms) }) : ''}</small>`}</div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
       if (c.none) return '<span></span>';
       const drive = c.drive && !c.past;
       const pct = drive ? Math.round(30 + 70 * (span > 60 ? (c.drive.sec - wk.lo) / span : 0.5)) : 30;
       const sel = S.depart !== 'now' && S.direction === dir && S.depart.day === r.day && S.depart.h === c.h;
       const tip = `${fDay(r.day)} ${fHour(c.h)}${drive ? ' · ' + fDur(c.drive.sec, true) : ''}`;
-      return `<button data-act="wk" data-v="${dir}|${r.day}|${c.h}" class="${c.past ? 'past' : c.level}${c.heavy && !c.past ? ' heavy' : ''}${drive || d.driveTimes === 'maps' ? '' : ' nd'}${sel ? ' sel' : ''}${c === r.best ? ' best' : ''}" ${c.past ? 'disabled' : ''} title="${tip}" aria-label="${tip}"><i style="height:${pct}%"></i></button>`;
+      return `<button data-act="wk" data-v="${dir}|${r.day}|${c.h}" class="${c.past ? 'past' : c.level}${c.heavy && !c.past ? ' heavy' : ''}${drive || d.driveTimes === 'maps' ? '' : ' nd'}${sel ? ' sel' : ''}" ${c.past ? 'disabled' : ''} title="${tip}" aria-label="${tip}"><i style="height:${pct}%"></i></button>`;
     }).join('')}</div></div>`).join('');
     return `<h3 class="wkdir">${t(dir)} · ${esc(nm(ends[0].name))} → ${esc(nm(ends[1].name))}${wk.lo == null ? '' : `<span>${t('driveLabel')} ${fDur(wk.lo, true)} – ${fDur(wk.hi, true)}</span>`}</h3><div class="wk">${head}${rows}</div>`;
   };
