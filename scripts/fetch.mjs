@@ -456,9 +456,11 @@ for (const dest of DESTINATIONS) {
 {
   const prev = await published('snow');
   let snow = prev;
+  let fetched = false; // a new forecast this run, not the last file again
   if (!prev?.at || Date.now() - prev.at >= SNOW_EVERY_MS) {
     try {
       snow = { ...buildSnow(await get(omUrl(DESTINATIONS), { tries: 2 }), DESTINATIONS, files), status: { ok: true, at: Date.now() } };
+      fetched = true;
     } catch (e) {
       console.error(`[snow] ${e.message}`);
       if (prev) snow = { ...prev, status: { ok: false, error: String(e.message).slice(0, 200), at: Date.now() } };
@@ -467,7 +469,7 @@ for (const dest of DESTINATIONS) {
   if (snow) await writeFile(new URL('../data/snow.json', import.meta.url), JSON.stringify(snow));
   const hist = await published('snow-history');
   const top = (r) => Object.fromEntries(Object.entries(r.models).map(([id, days]) => [id, days.map((x) => (x ? x[0] : null))]));
-  const next = snow?.status?.ok && snow.at === snow.status.at
+  const next = fetched
     ? addSnowHistory(hist, {
       day: dayKey(snow.at),
       at: snow.at,

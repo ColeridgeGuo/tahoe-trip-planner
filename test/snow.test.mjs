@@ -128,6 +128,21 @@ describe('blending the models', () => {
   });
 });
 
+describe('a file read the next day', () => {
+  test('days gone by are dropped from the days and from every model', () => {
+    const r = SN.buildSnow(answer((m, i) => (i < 40 ? 1 : 0)), DESTINATIONS, {}, NOW).resorts[dest.id];
+    assert.equal(SN.fromToday(r, NOW), r);
+    const next = SN.fromToday(r, NOW + 20 * H); // 4 in the morning on the 2nd
+    assert.equal(next.days.length, 14);
+    assert.equal(next.days[0].day, '2026-12-02');
+    assert.equal(next.models.gfs.length, 14);
+    assert.deepEqual(next.models.gfs[0], r.models.gfs[1]);
+    assert.equal(SN.snowWindow(next, 0, 0, 5).total, r.days.slice(1, 6).reduce((s, d) => s + d.snow[0], 0));
+    assert.equal(SN.fromToday(r, NOW + 20 * 864e5), null);
+    assert.equal(SN.fromToday(undefined), null);
+  });
+});
+
 describe('history for checking the forecast', () => {
   test('one row a day, the first one, and not more than the limit', () => {
     let h = addSnowHistory(null, { day: '2026-12-01', at: 1 });

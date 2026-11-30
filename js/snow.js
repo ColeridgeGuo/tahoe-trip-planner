@@ -221,3 +221,13 @@ export function snowWindow(r, li, from, to) {
   const sums = Object.values(r.models).map((m) => m.slice(from, to)).filter((m) => m.length === days.length && m.every(Boolean)).map((m) => m.reduce((s, x) => s + x[li], 0));
   return sums.length < 2 ? { total, lo: null, hi: null } : { total, lo: r1(Math.min(...sums, total)), hi: r1(Math.max(...sums, total)) };
 }
+
+// A resort's forecast as it stands on the day it is read: a file made before midnight (Pacific) still starts
+// with yesterday, so the days gone by are dropped, here and in every model, and the first day is today again.
+// Null when no day is left or the file is missing.
+export function fromToday(r, nowMs = Date.now()) {
+  const skip = r ? r.days.findIndex((d) => d.day === dayKey(nowMs)) : -1;
+  if (skip < 0) return null;
+  if (!skip) return r;
+  return { ...r, days: r.days.slice(skip), models: Object.fromEntries(Object.entries(r.models).map(([id, m]) => [id, m.slice(skip)])) };
+}

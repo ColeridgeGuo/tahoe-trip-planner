@@ -784,9 +784,10 @@ const snowWd = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short'
 const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
 function snowCards(d) {
   loadSnow();
-  const all = SNOW.data?.resorts;
-  const r = all?.[d.id];
-  if (!r) return card('snow', t('snowTitle'), `<p class="muted">${SNOW.failed ? t('snowNone') : t('loading')}</p>`);
+  // Every resort from today on: a file from before midnight still begins with yesterday (SN.fromToday).
+  const all = Object.fromEntries(Object.entries(SNOW.data?.resorts || {}).map(([id, x]) => [id, SN.fromToday(x)]).filter(([, x]) => x));
+  const r = all[d.id];
+  if (!r) return card('snow', t('snowTitle'), `<p class="muted">${SNOW.failed || SNOW.data ? t('snowNone') : t('loading')}</p>`);
   const li = S.snowLevel;
   const WIN = [[0, 5], [5, 10], [10, 15]];
   // every resort: 15 small bars and the three totals; tapping a row shows that resort
