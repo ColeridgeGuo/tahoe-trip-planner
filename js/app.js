@@ -792,6 +792,7 @@ function snowCards(d) {
   // the resort picked at the top of the page: the three stretches of days as totals
   const cell = (w, first) => (w.total == null ? '–' : first || w.lo == null || w.hi - w.lo < 5 ? fSnow(w.total) : `${fSnowN(w.lo)}–${fSnow(w.hi)}`);
   const sums = `<div class="ssum">${WIN.map(([a, b], k) => `<div class="${k ? '' : 'first'}"><small>${t('snowD' + (k + 1))}</small><b>${cell(SN.snowWindow(r, li, a, b), !k)}</b></div>`).join('')}</div>`;
+  const big = S.lu === 'imp' ? `${Math.round(SN.SNOW_BIG / 25.4)}″` : `${Math.round(SN.SNOW_BIG / 10)} cm`;
   const chips = `<div class="chips">${r.levels.map((l, k) => `<button data-act="snowLevel" data-v="${k}" class="${k === li ? 'on' : ''}">${t('lv.' + l.id)} ${fElev(l.elevM)}</button>`).join('')}</div>`;
   // this resort: one bar a day, with the lowest and highest model as a thin line
   const top = Math.max(25, ...r.days.map((y) => (y.snow[li] || 0) * 1.5));
@@ -802,11 +803,13 @@ function snowCards(d) {
     const v = y.snow[li];
     const ms = dayMs(y.day);
     const wd = snowWd.format(ms);
-    return `<div class="sb ${k === 0 ? 'now' : ''} ${k === 5 || k === 10 ? 'cut' : ''} ${wd === 'Sat' || wd === 'Sun' ? 'we' : ''}" title="${fDayFull(y.day)}: ${v == null ? '–' : `${fSnow(v)} (${fSnow(y.lo[li])}–${fSnow(y.hi[li])})`}">
-      <span class="sv">${v == null ? '' : v >= 2.5 ? fSnowN(v) : ''}</span>
-      <div class="sbar">${v == null ? '' : `<i style="height:${pct(v)}%;opacity:${snowOpacity(k)}"></i>${y.n > 1 && y.hi[li] - y.lo[li] >= 5 ? `<u style="bottom:${pct(y.lo[li])}%;height:${Math.max(0, pct(y.hi[li]) - pct(y.lo[li]))}%"></u>` : ''}`}</div>
+    const kind = SN.dayKind(y, li);
+    return `<div class="sb ${k === 0 ? 'now' : ''} ${k === 5 || k === 10 ? 'cut' : ''} ${wd === 'Sat' || wd === 'Sun' ? 'we' : ''}" title="${fDayFull(y.day)}: ${v == null ? '–' : `${fSnow(v)} (${fSnow(y.lo[li])}–${fSnow(y.hi[li])})`}${kind === 'mix' || kind === 'rain' ? ` · ${t('snowK.' + kind)}` : ''}">
+      <span class="sv ${kind || ''}">${v == null ? '' : v >= 2.5 ? fSnowN(v) : kind === 'rain' ? '🌧' : ''}</span>
+      <div class="sbar">${v == null ? '' : `<i class="${kind || ''}" style="height:${pct(v)}%;opacity:${snowOpacity(k)}"></i>${y.n > 1 && y.hi[li] - y.lo[li] >= 5 ? `<u style="bottom:${pct(y.lo[li])}%;height:${Math.max(0, pct(y.hi[li]) - pct(y.lo[li]))}%"></u>` : ''}`}</div>
       <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span></div>`;
-  }).join('')}</div>`;
+  }).join('')}</div>
+  <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span></div>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
   const note = `<p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>
