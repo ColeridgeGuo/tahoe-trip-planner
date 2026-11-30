@@ -582,7 +582,7 @@ function weekHtml() {
     const wk = L.weekOverview(S.data, d, S.ix, dir, now, 5, 21, S.vehicle);
     const span = wk.hi - wk.lo;
     const ends = dir === 'out' ? [d.route.points[0], town] : [town, d.route.points[0]];
-    const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b>${dir === 'back' ? `<small class="wklast">${r.last ? t('wkLast', { h: fHour(r.last.h) }) : ''}</small>` : `<small class="wklast">${r.open ? t('wkOpen', { v: fClock(r.open.ms) }) : ''}</small>`}</div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
+    const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b></div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
       if (c.none) return '<span></span>';
       const drive = c.drive && !c.past;
       const pct = drive ? Math.round(30 + 70 * (span > 60 ? (c.drive.sec - wk.lo) / span : 0.5)) : 30;
@@ -592,7 +592,7 @@ function weekHtml() {
     }).join('')}</div></div>`).join('');
     return `<h3 class="wkdir">${t(dir)} · ${esc(nm(ends[0].name))} → ${esc(nm(ends[1].name))}${wk.lo == null ? '' : `<span>${t('driveLabel')} ${fDur(wk.lo, true)} – ${fDur(wk.hi, true)}</span>`}</h3><div class="wk">${head}${rows}</div>`;
   };
-  return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}${S.direction === 'back' ? ' ' + t('wkLastHint') : ' ' + t('wkOpenHint', { n: L.LIFT_OPEN.bufferMin })}</p>`;
+  return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}</p>`;
 }
 
 // ----- weather -----

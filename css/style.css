@@ -263,7 +263,7 @@ footer{max-width:60rem;margin:auto;padding:0.25rem 1.25rem 1rem;font-size:0.7188
 .wkdir{display:flex;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem!important}.wkdir:first-child{margin-top:0!important}.wkdir span{font-weight:400;font-variant-numeric:tabular-nums}
 .wk{display:grid;gap:0.25rem}
 .wkrow{display:grid;grid-template-columns:4.25rem 1fr;gap:0.375rem;align-items:end}
-.wklab{font-size:0.6875rem;line-height:1.15;min-width:0;white-space:nowrap}.wklab b{display:block;font-weight:600}.wklab small{display:block;color:var(--mute);font-size:0.625rem;font-variant-numeric:tabular-nums;min-height:0.72rem}
+.wklab{font-size:0.6875rem;line-height:1.15;min-width:0;white-space:nowrap}.wklab b{display:block;font-weight:600}
 .wkbars{display:grid;grid-template-columns:repeat(24,1fr);gap:1px;height:1.75rem;border-bottom:1px solid var(--line)}
 .wkbars button{border:0;background:none;padding:0;min-width:0;height:100%;display:flex;align-items:flex-end}
 .wkbars i{display:block;width:100%;border-radius:2px 2px 0 0;background:var(--line)}
