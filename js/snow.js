@@ -50,14 +50,14 @@ const r1 = (v) => Math.round(v * 10) / 10;
 export const ratio = (tC) => clamp(7 - 0.8 * tC, 5, 16);
 // Share of the precipitation that falls as snow at `elev`, given the snow level.
 export const snowShare = (elev, snowLevel) => clamp((elev - (snowLevel - SL_BAND / 2)) / SL_BAND, 0, 1);
-// One hour of one model at one elevation: mm of new snow (depth), mm of water that falls as rain, the
+// One hour of one model at one elevation: mm of new snow (depth), mm of water that falls as snow (swe) and as rain, the
 // temperature there, and the snow level.
 //   q mm of water, t °C at `at` metres, fl the model's freezing level or sl its snow level (either may be null)
 export function hourAt(elev, { q, t, at, fl, sl }) {
   const temp = t + (at - elev) * LAPSE;
   const level = sl ?? (fl ?? at + t / LAPSE) - SL_UNDER;
   const share = snowShare(elev, level);
-  return { snow: (q || 0) * share * ratio(temp), rain: (q || 0) * (1 - share), temp, level, q: q || 0 };
+  return { snow: (q || 0) * share * ratio(temp), swe: (q || 0) * share, rain: (q || 0) * (1 - share), temp, level, q: q || 0 };
 }
 
 // The elevations of a resort, top first.
@@ -127,7 +127,7 @@ const weightedMean = (pairs) => {
 
 // The forecast of one resort from its models' series ({ id: series }).
 //   days[d]   { day: 'YYYY-MM-DD' (Pacific), snow: [top, mid, base] mm, lo, hi: the same from the lowest and
-//               highest model, rain: [top, mid, base] mm of water that falls as rain, n: models that cover
+//               highest model, rain and swe: [top, mid, base] mm of water that falls as rain and as snow, n: models that cover
 //               the day }. Today counts from the current hour.
 //   models    { id: [[top, mid, base] | null per day] }: null where the model does not cover the whole day
 //   hourly    the next 48 hours: snow[level][h] mm, temp[level][h] °C, water[h] mm of precipitation, sl[h] snow level m
@@ -149,6 +149,7 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
   const perHour = {};
   const models = {};
   const rains = {}; // like models, but mm of water falling as rain
+  const swes = {}; // and mm of water falling as snow
   for (const id of ids) {
     const s = series[id];
     const k = TERRAIN[id] ?? 1;
@@ -168,6 +169,10 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
       const hs = perHour[id].filter((_, j) => hours[j].d === d);
       return hs.length && hs.every(Boolean) ? levels.map((_, li) => hs.reduce((sum, h) => sum + h[li].rain, 0)) : null;
     });
+    swes[id] = dayList.map((_, d) => {
+      const hs = perHour[id].filter((_, j) => hours[j].d === d);
+      return hs.length && hs.every(Boolean) ? levels.map((_, li) => hs.reduce((sum, h) => sum + h[li].swe, 0)) : null;
+    });
   }
   const days = dayList.map((day, d) => {
     const have = ids.filter((id) => models[id][d] && weight(id, d) > 0);
@@ -178,6 +183,7 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
       lo: levels.map((_, li) => at(li, (p) => Math.min(...p.map((x) => x.v)))),
       hi: levels.map((_, li) => at(li, (p) => Math.max(...p.map((x) => x.v)))),
       rain: levels.map((_, li) => (have.length ? r1(weightedMedian(have.map((id) => ({ v: rains[id][d][li], w: weight(id, d) })))) : null)),
+      swe: levels.map((_, li) => (have.length ? r1(weightedMedian(have.map((id) => ({ v: swes[id][d][li], w: weight(id, d) })))) : null)),
       n: have.length,
     };
   });
@@ -245,6 +251,7 @@ export function fromToday(r, nowMs = Date.now()) {
 // What kind of day it is at one level, for the colour of its bar:
 //   'big'  SNOW_BIG mm of snow or more (6 inches, 15 cm): a day worth planning around
 //   'mix'  rain as well as snow: at least RAIN_MM of water as rain, and a quarter or more of the day's water
+//          (the snow's water is `swe`; a file without it is read at 10:1)
 //   'rain' rain and next to no snow
 //   'snow' the rest; null where the day has no figure. A file written before `rain` was kept has no mix days.
 export const SNOW_BIG = 152.4;
@@ -254,6 +261,6 @@ export function dayKind(day, li) {
   if (snow == null) return null;
   const rain = day.rain?.[li] ?? 0;
   if (rain >= RAIN_MM && snow < 2.5) return 'rain';
-  if (rain >= RAIN_MM && rain >= 0.25 * (rain + snow / 10)) return 'mix';
+  if (rain >= RAIN_MM && rain >= 0.25 * (rain + (day.swe?.[li] ?? snow / 10))) return 'mix';
   return snow >= SNOW_BIG ? 'big' : 'snow';
 }

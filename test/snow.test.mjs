@@ -170,6 +170,14 @@ describe('the colour of a day', () => {
     assert.equal(SN.dayKind(day(60, 1), 0), 'snow'); // under 2 mm of rain does not count
     assert.equal(SN.dayKind(day(1, 8), 0), 'rain');
   });
+  test('the share of rain is taken from the water in the snow, not from its depth', () => {
+    // 12 mm of water as 192 mm of dry snow at 16:1, and 4 mm of rain: a quarter of the day's water
+    assert.equal(SN.dayKind({ snow: [192], rain: [4], swe: [12] }, 0), 'mix');
+    assert.equal(SN.dayKind({ snow: [192], rain: [4], swe: [13] }, 0), 'big');
+    const r = SN.buildSnow(answer(() => 1, -2), DESTINATIONS, {}, NOW).resorts[dest.id];
+    assert.equal(r.days[1].swe[0], 24);
+    assert.equal(r.days[1].swe[2], 0);
+  });
   test('a file from before rain was kept has no mixed days', () => {
     assert.equal(SN.dayKind(day(60), 0), 'snow');
     assert.equal(SN.dayKind(day(200), 0), 'big');
