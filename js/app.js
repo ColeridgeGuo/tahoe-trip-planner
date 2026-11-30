@@ -266,7 +266,6 @@ const CARD_IC = {
   food: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
   wear: '<path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
   snow: '<path d="M3 20h18"/><path d="M6 20v-6M10 20V8M14 20V4M18 20v-9"/>',
-  snowHours: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   snowModels: '<path d="M3 5h18M3 10h18M3 15h18M3 20h18M9 5v15M15 5v15"/>',
   outlook: '<path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/>',
   obs: '<path d="M2 20h20M6 20V10M10 20V4M14 20v-8M18 20v-5"/>',
@@ -608,11 +607,11 @@ function viewWeather() {
   if (!w) return chips + `<p class="muted pad">${t('noData')}</p>`;
   const days = L.daily(S.data, S.ix, S.wxPoint);
   const maxSnow = Math.max(25, ...days.map((x) => x.snow));
-  const dailyHtml = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('hiLo')}</th><th class="wide">${t('snow')}</th><th>${t('snowLevel')}</th><th>${t('ratio')}</th><th>${t('gust')}</th><th>${t('precip')}</th></tr></thead><tbody>${days.map((x) => `<tr>
+  const dailyHtml = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('hiLo')}</th><th class="wide">${t('snow')} · NWS</th><th>${t('snowLevel')}</th><th>${t('ratio')}</th><th>${t('gust')}</th><th>${t('precip')}</th></tr></thead><tbody>${days.map((x) => `<tr>
     <th>${fDay(x.day)}${x.h0 >= 3 ? `<small>${t('fromH', { h: fHour(x.h0) })}</small>` : x.h1 < 21 ? `<small>${t('toH', { h: fHour(x.h1) })}</small>` : ''}</th><td>${fT0(x.hi)} / ${fT0(x.lo)}</td>
     <td class="wide"><div class="bar"><i style="width:${Math.round((x.snow / maxSnow) * 100)}%"></i><span>${x.snow > 0 ? fSnow(x.snow) : '–'}</span></div></td>
     <td>${x.slLo == null ? '–' : x.slHi - x.slLo < 150 ? fElev(x.slLo) : `${fElev(x.slLo).replace(/ \w+$/, '')}–${fElev(x.slHi)}`}</td><td>${x.ratio ? Math.round(x.ratio) + ':1' : '–'}</td><td>${fWind(x.gust)}</td><td>${x.qpf >= 0.1 ? fRain(x.qpf) : '–'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">${t('ratioNote')}</p>`;
+    <p class="note">${t('wxSnowNote')} ${t('ratioNote')}</p>`;
 
   const hrs = S.ix.hours.filter((h) => h.ms >= Date.now() - 36e5 && w.temp[h.i] != null);
   const maxRate = Math.max(10, ...hrs.map((h) => w.snow[h.i] || 0));
@@ -861,36 +860,20 @@ function snowCards(d) {
   const note = `<p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}</p>`;
   // Which models and where they come from goes in the page footer, with the other sources.
   $('#snowsrc').innerHTML = `${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`;
-  // the next 48 hours at the same elevation
-  const h = r.hourly;
-  const elev = r.levels[li].elevM;
-  const maxRate = Math.max(10, ...h.snow[li].map((v) => v || 0));
-  const hrs = h.snow[li].map((v, j) => ({ j, ms: h.t0 + j * 36e5, v })).filter((x) => x.ms >= Date.now() - 36e5 && h.temp[li][x.j] != null);
-  const hourly = `<div class="hours">${hrs.map((x, n) => {
-    const hr = L.hourOf(x.ms);
-    const sn = x.v || 0;
-    const sl = h.sl[x.j];
-    return `<div class="hcol ${hr === 0 ? 'newday' : ''} ${hr < 6 || hr >= 18 ? 'night' : ''}">
-      <div class="hd">${hr === 0 || n === 0 ? fDay(L.dayKey(x.ms)) : ''}</div><div class="hh">${fHour(hr)}</div>
-      <div class="ht">${fT0(h.temp[li][x.j])}</div>
-      <div class="hbar"><i style="height:${Math.round((sn / maxRate) * 100)}%"></i></div>
-      <div class="hs">${sn >= 0.3 && fSnowN(sn) !== '0' ? fSnowN(sn) : (h.water[x.j] || 0) > 0.1 ? '🌧' : ''}</div>
-      <div class="hl ${sl != null && sl <= elev ? 'below' : ''}">${sl == null ? '' : S.lu === 'imp' ? (sl * 3.28084 / 1000).toFixed(1) + 'k' : Math.round(sl / 10) * 10}</div>
-    </div>`;
-  }).join('')}</div>
-  <div class="legend"><span>${t('temp')}</span><span class="k snow">${t('snow')} (${S.lu === 'imp' ? 'in' : 'cm'}/h)</span><span>${t('snowLevel')} (${S.lu === 'imp' ? '×1000 ft' : 'm'})</span></div>
-  <p class="note">${t('snowHoursNote', { lv: t('lv.' + r.levels[li].id), v: fElev(elev) })}</p>`;
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
-  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + note, tag) + card('snowHours', t('snowHours'), hourly) + card('snowModels', t('snowModels'), models);
+  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + note, tag) + card('snowModels', t('snowModels'), models);
 }
 function viewResort() {
   const d = dest();
   const days = L.skiDays(S.data, d, S.ix).filter((x) => x.n >= 3);
-  const best = days.reduce((b, x) => (x.fresh > (b?.fresh ?? 0) ? x : b), null);
-  const maxF = Math.max(50, ...days.map((x) => x.fresh));
-  const outlook = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th class="wide">${t('fresh')}</th><th>${t('ratio')}</th><th>${t('gust')}</th><th>${t('liftRisk')}</th></tr></thead><tbody>${days.map((x) => `<tr class="${best && best.fresh >= 75 && x.day === best.day ? 'best' : ''}">
-    <th>${fDay(x.day)}${best && best.fresh >= 75 && x.day === best.day ? `<small class="star">★ ${t('bestDay')}</small>` : ''}${x.rain ? `<small class="rain">${t(x.rain === 'all' ? 'rainAll' : 'rainBase')}</small>` : ''}</th>
-    <td class="wide"><div class="bar"><i style="width:${Math.round((x.fresh / maxF) * 100)}%"></i><span>${x.fresh >= 1 ? fSnow(x.fresh) : '–'}</span></div>${x.overnight >= 5 ? `<small>${t('overnight')} ${fSnow(x.overnight)}</small>` : ''}</td>
+  // How much snow each day brings is the card above's to say. The best day is the one it gives the most
+  // snow at the top, among the days listed here; without that forecast, the NWS figure decides.
+  const blend = SN.fromToday(SNOW.data?.resorts?.[d.id]);
+  const snowOf = (x) => (blend ? blend.days.find((y) => y.day === x.day)?.snow[0] ?? 0 : x.fresh);
+  const best = days.reduce((b, x) => (snowOf(x) > (b ? snowOf(b) : 0) ? x : b), null);
+  const isBest = (x) => best && snowOf(best) >= 75 && x.day === best.day;
+  const outlook = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('ratio')}</th><th>${t('gust')}</th><th>${t('liftRisk')}</th></tr></thead><tbody>${days.map((x) => `<tr class="${isBest(x) ? 'best' : ''}">
+    <th>${fDay(x.day)}${isBest(x) ? `<small class="star">★ ${t('bestDay')}</small>` : ''}${x.rain ? `<small class="rain">${t(x.rain === 'all' ? 'rainAll' : 'rainBase')}</small>` : ''}</th>
     <td>${x.ratio ? Math.round(x.ratio) + ':1' : '–'}</td><td>${fWind(x.gust)}</td><td>${x.lift ? `<span class="badge ${x.lift.level === 'high' ? 'nogo' : x.lift.level === 'mod' ? 'caution' : 'ok'}">${t(x.lift.level)}</span>` : '–'}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('liftNote', { dest: esc(nm(d.name)) })}${days.some((x) => x.rain) ? ' ' + t('rainNote') : ''}</p>`;
 
   const cams = `<div class="rcams">${d.resort.cams.map((c, i) => `<figure>${S.camsLoaded.has(i)
