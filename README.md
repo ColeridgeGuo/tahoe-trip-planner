@@ -45,7 +45,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - One answer for the outbound or the return drive, leaving now or at an hour you pick in the next 7 days.
 - Judged for the vehicle set in Settings: a car that needs chains and has none gets a no-go where an AWD with snow tires gets a caution.
 - Counts snow that is forecast to fall as you cross, and snow that fell in the days before and is still frozen on the road.
-- Best time to leave, hour by hour and across the week. For the drive home it names the latest departure the forecast still calls clear; on the way out, the latest that still makes the lifts opening at 9.
+- When to leave, hour by hour and across the week: each hour coloured by the forecast, with its expected drive time.
 - Tells you when the drive reaches the mountain after dark, and when a thaw or rain earlier may have left ice on the road.
 - A share link that opens the same resort, direction and departure for someone else.
 
@@ -63,10 +63,9 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - A 7-day forecast for each point on the route, shown for the moment you drive past it.
 - A 15-day snowfall forecast (several models blended, with ranges and chances), a ski-day outlook (snow ratio, gusts, wind-hold risk, and a flag on days when rain is likely at the base or top to bottom), what to wear on the mountain each day (layers, gloves, face cover, goggle lens), measured snow depth from SNOTEL and the resort webcams.
 
-**Alerts and checklist**
+**Alerts**
 
 - Change alerts: pick a departure and turn the alert on. A push notification arrives when the verdict or the chain-control level changes, or the drive time moves 30 minutes or more, plus a summary at 8 pm the evening before and two hours before leaving.
-- A packing checklist kept in the browser, with optional sync across devices through a private GitHub Gist.
 
 **App**
 
@@ -84,7 +83,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 | Notifications | Web Push, sent from the workflow by `scripts/notify.mjs` |
 | Data | Node 22 scripts with no dependencies, run in GitHub Actions |
 | Hosting | GitHub Pages |
-| Tests | `node --test`, 320 tests |
+| Tests | `node --test`, 385 tests |
 
 ## Data sources
 
@@ -142,7 +141,7 @@ flowchart LR
 - Only NWS alerts about the road change the verdict (winter storm, blizzard, ice, snow squall, high wind, fog, flooding; `alertLevel` in `js/logic.js`). Others, such as Lake Wind Advisory or Freeze Warning, are listed without changing it. That includes Avalanche Warning and Watch: they are for the backcountry, and a slide path that threatens the highway shows up as a Caltrans closure.
 - A lane closure counts when it is in force as the drive reaches that stretch (within 30 minutes either way), not at any time during the drive.
 - Alternate routes are judged on every road they use (`alternates[].legs` in `js/config.js`): I-80 with CA-89 past Emerald Bay, CA-88 with CA-89 over Luther Pass.
-- For the drive home, the hour strip and the week chart name the latest departure of the day that the forecast still calls clear, when leaving later is worse (`lastClear` in `js/logic.js`). A change alert on a return trip states it, and sends a notification when it appears, goes, or moves two hours or more.
+- For the drive home, a change alert states the latest departure of the day that the forecast still calls clear, when leaving later is worse (`lastClear` in `js/logic.js`), and sends a notification when it appears, goes, or moves two hours or more.
 - The page additionally reads chain control straight from Caltrans on every load, so that part is always live. If those direct requests stop working while the page stays open, the reading from the scheduled refresh takes over as soon as it is the newer one.
 
 </details>
@@ -166,11 +165,10 @@ flowchart LR
 </details>
 
 <details>
-<summary><b>Change alerts, share links and the checklist</b></summary>
+<summary><b>Change alerts and share links</b></summary>
 
-- Change alerts: pick a departure time on the Verdict tab and turn on the alert. The page saves that departure and the device's Web Push subscription in the same private Gist as the checklist; after every refresh `scripts/notify.mjs` re-evaluates it and pushes a notification when the verdict or the chain-control level changed, or the drive time moved 30 minutes or more from the one last reported, plus a summary at 8 pm the evening before and two hours before leaving. What was last sent is published as `data/alerts.json` (a hash, two levels and a drive time, no trip details).
+- Change alerts: pick a departure time on the Verdict tab and turn on the alert. The page saves that departure and the device's Web Push subscription in a private GitHub Gist of yours (Settings → paste a token with only the `gist` scope, once per device); after every refresh `scripts/notify.mjs` re-evaluates it and pushes a notification when the verdict or the chain-control level changed, or the drive time moved 30 minutes or more from the one last reported, plus a summary at 8 pm the evening before and two hours before leaving. What was last sent is published as `data/alerts.json` (a hash, two levels and a drive time, no trip details).
 - Share links: the Share button in the corner of the verdict card makes a link carrying the destination, the direction and the picked departure (`?resort=kirkwood&dir=back&date=2026-11-22&time=7:00`, see `js/share.js`). Opening it shows that view once, without changing the reader's saved destination, and the parameters are then removed from the address. A departure that has gone by opens as "leave now". Phones use the system share sheet, computers copy the link. It is all in the page: no request is added anywhere.
-- The checklist is stored in the browser and can sync through a private GitHub Gist (Settings → paste a token with only the `gist` scope).
 
 </details>
 

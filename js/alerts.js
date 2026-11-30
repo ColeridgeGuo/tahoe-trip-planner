@@ -1,12 +1,11 @@
 // Change alerts (Web Push). The page only records what to watch: a planned departure per direction, the
-// vehicle, and this device's push subscription. It is saved next to the checklist in the private Gist, where
+// vehicle, and this device's push subscription. It is saved in the private Gist (js/sync.js), where
 // the scheduled workflow (scripts/notify.mjs) reads it and pushes a notification when the verdict or the chain
 // level for that departure changes. The signing (VAPID) key pair is created here on first use and kept in the
 // same Gist, so there is no key to copy around: the workflow only needs to know which Gist to read.
-import { gist, list } from './sync.js';
+import { gist, account, ALERT_FILE } from './sync.js';
 import { DESTINATIONS } from './config.js';
 
-export const ALERT_FILE = 'tahoe-trip-alerts.json';
 const KEY = 'tr.alerts';
 const ls = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -72,7 +71,7 @@ export const alerts = {
   blocker() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
     if (Notification.permission === 'denied') return 'denied';
-    if (!list.hasToken()) return 'token';
+    if (!account.hasToken()) return 'token';
     return 'ok';
   },
   enabled: () => typeof Notification !== 'undefined' && Notification.permission === 'granted' && !!st.subs[device],
@@ -109,7 +108,7 @@ export const alerts = {
     if (JSON.stringify({ lang: st.lang, vehicle: st.vehicle }) === JSON.stringify(ctx)) return;
     Object.assign(st, ctx);
     ls.set(KEY, st);
-    if (alerts.any() && list.hasToken()) save((s) => Object.assign(s, ctx)).catch(() => {});
+    if (alerts.any() && account.hasToken()) save((s) => Object.assign(s, ctx)).catch(() => {});
   },
   // On opening the page: pick up a plan set on another device, and re-register this device if the browser
   // replaced its push subscription (they expire from time to time).
