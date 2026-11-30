@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { DESTINATIONS } from '../../js/config.js';
 import { makeData, chainRow } from '../helpers.mjs';
+import { SNOW_MODELS, buildSnow } from '../../js/snow.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url);
@@ -56,6 +57,26 @@ function fixture(dest, storm) {
 }
 function fail(d, key, dataAt) { d.status[key] = { ok: false, error: 'HTTP 503', at: Date.now(), dataAt }; }
 
+// data/snow.json as the fetch script writes it, from a made-up Open-Meteo answer: snow on some days, rain at
+// the bottom, and the shorter models running out as they do.
+function snowFile() {
+  const now = Date.now();
+  const t0 = Math.floor(now / 864e5) * 864e5;
+  const n = 16 * 24;
+  const place = () => {
+    const hourly = { time: Array.from({ length: n }, (_, i) => (t0 + i * H) / 1000) };
+    SNOW_MODELS.filter((m) => m.om).forEach((m, k) => {
+      const len = [49, 265, n, n, 229, 169][k] ?? n;
+      const arr = (f) => Array.from({ length: n }, (_, i) => (i < len ? f(i) : null));
+      hourly[`temperature_2m_${m.om}`] = arr((i) => (i % 48 < 24 ? -6 : -1));
+      hourly[`precipitation_${m.om}`] = arr((i) => (i % 72 < 20 ? 1 + k : 0));
+      hourly[`freezing_level_height_${m.om}`] = arr(() => (k % 2 ? 2600 : null));
+    });
+    return { hourly };
+  };
+  return { ...buildSnow(DESTINATIONS.map(place), DESTINATIONS, {}, now), status: { ok: true, at: now } };
+}
+
 const past = () => ({ v: 1, rows: Array.from({ length: 60 }, (_, i) => ({ t: Math.floor(Date.now() / H) * H - (59 - i) * H, e: i > 40 ? 2 : 0, w: i % 7 ? 0 : null })) });
 
 const browser = await chromium.launch();
@@ -69,6 +90,7 @@ for (const storm of [false, true]) {
       if (url.origin + '/' !== SITE) return route.abort();
       const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const data = /^data\/(past-)?([a-z]+)\.json$/.exec(path);
+      if (path === 'data/snow.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(snowFile()) });
       if (data) {
         const dest = DESTINATIONS.find((x) => x.id === data[2]);
         if (!dest) return route.fulfill({ status: 404, body: '' });
@@ -94,6 +116,7 @@ for (const storm of [false, true]) {
           await page.evaluate((k) => { location.hash = k; }, tab);
           await page.waitForFunction((k) => document.querySelector('#tabs a.on')?.getAttribute('href') === '#' + k, tab);
           if (tab === 'roads') await page.waitForSelector('#map.leaflet-container .mk'); // the map is drawn after its library loads
+          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'); // the snowfall forecast is its own file
           const cards = await page.locator('#main .card').count();
           const text = await page.locator('#main').innerText();
           if (!cards) bad('no cards');
@@ -112,6 +135,11 @@ for (const storm of [false, true]) {
         await page.keyboard.press('Escape');
         await page.click('[data-act="foldAll"]');
         await page.click('[data-act="foldAll"]');
+        // The snowfall forecast on the resort tab: another elevation.
+        where = `${dest.id} ${dir} snow`;
+        await page.evaluate(() => { location.hash = 'resort'; });
+        await page.click('[data-act="snowLevel"][data-v="2"]');
+        await page.waitForSelector('[data-act="snowLevel"][data-v="2"].on');
       }
     }
     await ctx.close();

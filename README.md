@@ -96,6 +96,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 | [CHP](https://cad.chp.ca.gov/) | Traffic incidents | No |
 | [NWS](https://www.weather.gov/documentation/services-web-api) | Gridded forecasts and weather alerts | No |
 | [NRCS SNOTEL](https://wcc.sc.egov.usda.gov/) | Measured snow depth and water | No |
+| [Open-Meteo](https://open-meteo.com/) | Weather models (HRRR, NBM, ECMWF, GFS, GEM, ICON) for the 15-day snowfall forecast; CC BY 4.0, free for non-commercial use | No |
 
 The estimates are guidance only. Trust the official information before you drive.
 
@@ -108,7 +109,7 @@ flowchart LR
   subgraph deploy["Refresh data and deploy (GitHub Actions)"]
     fetch["scripts/fetch.mjs"] --> notify["scripts/notify.mjs"]
   end
-  feeds["TomTom · Caltrans · CHP · NWS · SNOTEL"] --> fetch
+  feeds["TomTom · Caltrans · CHP · NWS · SNOTEL · Open-Meteo"] --> fetch
   fetch -->|data/*.json| pages["GitHub Pages"]
   notify -->|Web Push| phone["Your devices"]
   pages --> app["The page (PWA)"]
@@ -150,6 +151,7 @@ flowchart LR
 <details>
 <summary><b>Measured snow and history</b></summary>
 
+- The resort tab opens with snowfall for the next 15 days at the resort picked at the top of the page, at its top, middle and base, and hour by hour for 48 hours. Several models are read through Open-Meteo once an hour, plus the NWS forecast; the snow is worked out here from each model's water, temperature and freezing level (Open-Meteo's own snowfall is a fixed 7:1), and a day's figure is the weighted median of the models, with the lowest and highest shown as a range (`js/snow.js`). The ratio and snow-level figures are starting values, not yet checked against measured snow; `data/snow-history.json` keeps one row a day for that. If the scheduled fetch is refused (Open-Meteo counts its daily limit per address, and GitHub's are shared), the page asks Open-Meteo itself once the file is 4 hours old.
 - The resort tab shows measured snow next to the forecast: depth, its change over 24 and 48 hours, and the water that fell in 24 hours, from the NRCS SNOTEL stations listed under `resort.snotel` in `js/config.js` (one free request per destination an hour, no key). The depth is also kept in `data/history.json` (`sd`).
 - `data/history.json` records, hour by hour, the real chain-control level each way next to the snowfall and temperature forecast for that hour (the whole ski season; the page reads only the last three days of chain levels, from `data/past-<resort>.json`). It is there to check the snow thresholds against real storms. Each row also keeps the live drive time each way and the minutes spent on the mountain section (`d`, `m`), to replace the estimated snow delay with measured figures.
 

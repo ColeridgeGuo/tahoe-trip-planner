@@ -121,6 +121,22 @@ tr.best th{color:var(--accent)}.star{color:var(--accent)!important;font-weight:6
 .hg{color:var(--mute);font-size:0.6875rem;height:1.125rem}
 .legend{display:flex;gap:0.25rem 0.875rem;flex-wrap:wrap;font-size:0.7188rem;color:var(--mute);margin-top:0.375rem}
 .legend .k.snow{color:var(--snow)}
+/* snowfall forecast (resort tab) */
+.ssum{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-top:0.625rem;font-variant-numeric:tabular-nums}
+.ssum>div{background:var(--soft);border-radius:0.5rem;padding:0.4375rem 0.5rem;min-width:0}
+.ssum small{display:block;color:var(--mute);font-size:0.6875rem}
+.ssum b{display:block;font-size:0.9375rem;font-weight:600;color:var(--mute);white-space:nowrap}
+.ssum .first b{font-size:1.25rem;font-weight:700;color:var(--ink);line-height:1.2}
+@media (max-width:379px){.ssum{gap:0.375rem}.ssum>div{padding:0.375rem}.ssum b{font-size:0.8125rem}.ssum .first b{font-size:1.0625rem}}
+.sbars{display:flex;margin-top:0.75rem;font-variant-numeric:tabular-nums}
+.sb{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:0.6875rem}
+.sb.cut{border-left:1px dashed var(--line)}
+.sv{height:1rem;font-weight:600;color:var(--snow);font-size:0.6562rem;white-space:nowrap}
+.sbar{position:relative;width:100%;height:6.5rem;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}
+.sbar i{width:62%;min-height:1px;background:var(--snow);border-radius:0.1875rem 0.1875rem 0 0}
+.sbar u{position:absolute;left:50%;width:1.5px;margin-left:-0.75px;background:var(--ink);opacity:.7;text-decoration:none}
+.sd{margin-top:0.1875rem;color:var(--mute)}.sdd{color:var(--mute);font-size:0.625rem}
+.sb.we .sd,.sb.we .sdd,.sb.now .sd,.sb.now .sdd{color:var(--ink);font-weight:600}
 /* roads */
 .rows li{display:flex;gap:0.625rem;padding:0.5rem 0;border-top:1px solid var(--line);align-items:flex-start}
 .rows li:first-child{border-top:0}
