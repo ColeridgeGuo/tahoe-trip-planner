@@ -154,3 +154,39 @@ describe('history for checking the forecast', () => {
     assert.equal(h.rows.at(-1).day, `d${SNOW_HISTORY_MAX + 4}`);
   });
 });
+
+describe('the colour of a day', () => {
+  const day = (snow, rain) => ({ snow: [snow], rain: rain == null ? undefined : [rain] });
+  test('blue below 6 inches, the strong colour from there on', () => {
+    assert.equal(SN.dayKind(day(0, 0), 0), 'snow');
+    assert.equal(SN.dayKind(day(152, 0), 0), 'snow');
+    assert.equal(SN.dayKind(day(153, 0), 0), 'big');
+    assert.equal(SN.dayKind(day(null, 0), 0), null);
+  });
+  test('rain with the snow makes it a mixed day, however much snow there is', () => {
+    assert.equal(SN.dayKind(day(60, 5), 0), 'mix'); // 5 mm of rain beside about 6 mm of water as snow
+    assert.equal(SN.dayKind(day(200, 10), 0), 'mix');
+    assert.equal(SN.dayKind(day(300, 3), 0), 'big'); // a little rain at the start of a big dump
+    assert.equal(SN.dayKind(day(60, 1), 0), 'snow'); // under 2 mm of rain does not count
+    assert.equal(SN.dayKind(day(1, 8), 0), 'rain');
+  });
+  test('the share of rain is taken from the water in the snow, not from its depth', () => {
+    // 12 mm of water as 192 mm of dry snow at 16:1, and 4 mm of rain: a quarter of the day's water
+    assert.equal(SN.dayKind({ snow: [192], rain: [4], swe: [12] }, 0), 'mix');
+    assert.equal(SN.dayKind({ snow: [192], rain: [4], swe: [13] }, 0), 'big');
+    const r = SN.buildSnow(answer(() => 1, -2), DESTINATIONS, {}, NOW).resorts[dest.id];
+    assert.equal(r.days[1].swe[0], 24);
+    assert.equal(r.days[1].swe[2], 0);
+  });
+  test('a file from before rain was kept has no mixed days', () => {
+    assert.equal(SN.dayKind(day(60), 0), 'snow');
+    assert.equal(SN.dayKind(day(200), 0), 'big');
+  });
+  test('the forecast keeps the rain of each level', () => {
+    const r = SN.buildSnow(answer(() => 1, -2), DESTINATIONS, {}, NOW).resorts[dest.id];
+    assert.equal(r.days[1].rain[0], 0);
+    assert.equal(r.days[1].rain[2], 24);
+    assert.equal(SN.dayKind(r.days[1], 2), 'rain');
+    assert.equal(SN.dayKind(r.days[1], 0), 'big');
+  });
+});
