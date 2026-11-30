@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { DESTINATIONS } from '../../js/config.js';
 import { makeData, chainRow } from '../helpers.mjs';
-import { SNOW_MODELS, buildSnow } from '../../js/snow.js';
+import { SNOW_MODELS, buildSnow, buildEns } from '../../js/snow.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url);
@@ -74,7 +74,17 @@ function snowFile() {
     });
     return { hourly };
   };
-  return { ...buildSnow(DESTINATIONS.map(place), DESTINATIONS, {}, now), status: { ok: true, at: now } };
+  // the ensemble: 20 members, each a little wetter than the last, a day shorter than the models
+  const members = () => {
+    const hourly = { time: Array.from({ length: n }, (_, i) => (t0 + i * H) / 1000) };
+    for (let m = 0; m < 20; m++) {
+      const tag = m ? `_member${String(m).padStart(2, '0')}` : '';
+      hourly[`temperature_2m${tag}`] = Array.from({ length: n }, (_, i) => (i < 349 ? (i % 48 < 24 ? -6 : -1) : null));
+      hourly[`precipitation${tag}`] = Array.from({ length: n }, (_, i) => (i < 349 ? (i % 72 < 20 ? m / 5 : 0) : null));
+    }
+    return { hourly };
+  };
+  return { ...buildSnow(DESTINATIONS.map(place), DESTINATIONS, {}, now), ens: buildEns(DESTINATIONS.map(members), DESTINATIONS, now), status: { ok: true, at: now } };
 }
 
 const past = () => ({ v: 1, rows: Array.from({ length: 60 }, (_, i) => ({ t: Math.floor(Date.now() / H) * H - (59 - i) * H, e: i > 40 ? 2 : 0, w: i % 7 ? 0 : null })) });
@@ -116,7 +126,7 @@ for (const storm of [false, true]) {
           await page.evaluate((k) => { location.hash = k; }, tab);
           await page.waitForFunction((k) => document.querySelector('#tabs a.on')?.getAttribute('href') === '#' + k, tab);
           if (tab === 'roads') await page.waitForSelector('#map.leaflet-container .mk'); // the map is drawn after its library loads
-          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'); // the snowfall forecast is its own file
+          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp'), await page.waitForSelector('.smod td.bl'); // the snowfall forecast is its own file
           const cards = await page.locator('#main .card').count();
           const text = await page.locator('#main').innerText();
           if (!cards) bad('no cards');

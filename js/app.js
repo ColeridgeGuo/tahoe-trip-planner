@@ -267,6 +267,7 @@ const CARD_IC = {
   wear: '<path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
   snow: '<path d="M3 20h18"/><path d="M6 20v-6M10 20V8M14 20V4M18 20v-9"/>',
   snowHours: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  snowModels: '<path d="M3 5h18M3 10h18M3 15h18M3 20h18M9 5v15M15 5v15"/>',
   outlook: '<path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/>',
   obs: '<path d="M2 20h20M6 20V10M10 20V4M14 20v-8M18 20v-5"/>',
   rcams: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
@@ -765,6 +766,7 @@ function viewWear() {
 // itself, from the reader's own address, and works the forecast out here; the NWS forecast then joins only
 // for the resort on screen, the one whose data file is loaded.
 const SNOW_STALE_MS = 4 * 36e5;
+const ENS_STALE_MS = 12 * 36e5; // an older ensemble is left out: ranges and chances go back to the models' spread
 const SNOW = { data: null, at: 0, loading: null, direct: false, failed: false };
 function loadSnow() {
   if (SNOW.loading || Date.now() - SNOW.at < 10 * 6e4) return;
@@ -792,9 +794,40 @@ function snowCards(d) {
   const li = S.snowLevel;
   const WIN = [[0, 5], [5, 10], [10, 15]];
   // the resort picked at the top of the page: the three stretches of days as totals
-  const cell = (w, first) => (w.total == null ? '–' : first || w.lo == null || w.hi - w.lo < 5 ? fSnow(w.total) : `${fSnowN(w.lo)}–${fSnow(w.hi)}`);
-  const sums = `<div class="ssum">${WIN.map(([a, b], k) => `<div class="${k ? '' : 'first'}"><small>${t('snowD' + (k + 1))}</small><b>${cell(SN.snowWindow(r, li, a, b), !k)}</b></div>`).join('')}</div>`;
+  // With the ensemble on hand (data/snow.json carries it; the page's own fallback does not), ranges are
+  // the middle 80 % of its members and each stretch says the chance of SNOW_BIG or more. Without it, the
+  // lowest and highest model as before.
+  const ens = SNOW.data.ens;
+  const view = ens?.at && Date.now() - ens.at < ENS_STALE_MS ? SN.ensView(ens.resorts?.[d.id], r, li) : null;
   const big = S.lu === 'imp' ? `${Math.round(SN.SNOW_BIG / 25.4)}″` : `${Math.round(SN.SNOW_BIG / 10)} cm`;
+  const one = S.lu === 'imp' ? '1″' : '2.5 cm';
+  const fPct = (p) => (p < 0.05 ? '<5%' : p > 0.95 ? '>95%' : `${Math.round(p * 20) * 5}%`);
+  // a range that always holds the figure shown beside it
+  const span = (v, e, lo, hi) => (e ? [Math.min(e.lo, v), Math.max(e.hi, v)] : [lo, hi]);
+  const cell = (w, e, first) => {
+    if (w.total == null) return '–';
+    const [lo, hi] = span(w.total, e, w.lo, w.hi);
+    return first || lo == null || hi - lo < 5 ? fSnow(w.total) : `${fSnowN(lo)}–${fSnow(hi)}`;
+  };
+  const sums = `<div class="ssum">${WIN.map(([a, b], k) => {
+    const e = SN.ensWindow(view, a, b, [SN.SNOW_BIG]);
+    return `<div class="${k ? '' : 'first'}"><small>${t('snowD' + (k + 1))}</small><b>${cell(SN.snowWindow(r, li, a, b), e, !k)}</b>${e ? `<em>≥${big} ${fPct(e.p[0])}</em>` : ''}</div>`;
+  }).join('')}</div>`;
+  // one sentence: the largest snow of the next ten days, or that there is none
+  const st = SN.snowStory(r, li);
+  const lvName = t('lv.' + r.levels[li].id);
+  let story;
+  if (!st) story = t('snowStory.none', { lv: lvName, v: one });
+  else {
+    const e = SN.ensWindow(view, st.from, st.to + 1, [SN.SNOW_BIG]);
+    const [lo, hi] = e ? span(st.total, e) : [];
+    const day = (k) => fDay(r.days[k].day);
+    story = t('snowStory.snow', { when: st.from === st.to ? day(st.from) : t('snowStory.to', { a: day(st.from), b: day(st.to) }), lv: lvName, v: fSnow(st.total) })
+      + (e && hi - lo >= 5 ? t('snowStory.range', { lo: fSnowN(lo), hi: fSnow(hi) }) : '')
+      + (e ? t('snowStory.chance', { v: big, p: fPct(e.p[0]) }) : '')
+      + (st.wet ? t('snowStory.wet') : '') + t('snowStory.end');
+  }
+  story = `<p class="sstory">${story}</p>`;
   const chips = `<div class="chips">${r.levels.map((l, k) => `<button data-act="snowLevel" data-v="${k}" class="${k === li ? 'on' : ''}">${t('lv.' + l.id)} ${fElev(l.elevM)}</button>`).join('')}</div>`;
   // this resort: one bar a day, with the lowest and highest model as a thin line
   const top = Math.max(25, ...r.days.map((y) => (y.snow[li] || 0) * 1.5));
@@ -806,15 +839,26 @@ function snowCards(d) {
     const ms = dayMs(y.day);
     const wd = snowWd.format(ms);
     const kind = SN.dayKind(y, li);
-    return `<div class="sb ${k === 0 ? 'now' : ''} ${k === 5 || k === 10 ? 'cut' : ''} ${wd === 'Sat' || wd === 'Sun' ? 'we' : ''}" title="${fDayFull(y.day)}: ${v == null ? '–' : `${fSnow(v)} (${fSnow(y.lo[li])}–${fSnow(y.hi[li])})`}${kind === 'mix' || kind === 'rain' ? ` · ${t('snowK.' + kind)}` : ''}">
+    const e = v == null ? null : SN.ensDay(view, k, [SN.SNOW_DAY]);
+    const [lo, hi] = v == null ? [] : span(v, e, y.lo[li], y.hi[li]);
+    const chance = e && e.p[0] >= 0.1 ? Math.round(e.p[0] * 20) * 5 : 0;
+    return `<div class="sb ${k === 0 ? 'now' : ''} ${k === 5 || k === 10 ? 'cut' : ''} ${wd === 'Sat' || wd === 'Sun' ? 'we' : ''}" title="${fDayFull(y.day)}: ${v == null ? '–' : `${fSnow(v)} (${fSnow(lo)}–${fSnow(hi)})`}${kind === 'mix' || kind === 'rain' ? ` · ${t('snowK.' + kind)}` : ''}${e ? ` · ≥${one} ${fPct(e.p[0])}` : ''}">
       <span class="sv ${kind || ''}">${v == null ? '' : v >= 2.5 ? fSnowN(v) : kind === 'rain' ? '🌧' : ''}</span>
-      <div class="sbar">${v == null ? '' : `<i class="${kind || ''}" style="height:${pct(v)}%;opacity:${snowOpacity(k)}"></i>${y.n > 1 && y.hi[li] - y.lo[li] >= 5 ? `<u style="bottom:${pct(y.lo[li])}%;height:${Math.max(0, pct(y.hi[li]) - pct(y.lo[li]))}%"></u>` : ''}`}</div>
-      <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span></div>`;
+      <div class="sbar">${v == null ? '' : `<i class="${kind || ''}" style="height:${pct(v)}%;opacity:${snowOpacity(k)}"></i>${(e || y.n > 1) && hi - lo >= 5 ? `<u style="bottom:${pct(lo)}%;height:${Math.max(0, pct(hi) - pct(lo))}%"></u>` : ''}`}</div>
+      <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span>${view ? `<span class="sp">${chance || ''}</span>` : ''}</div>`;
   }).join('')}</div>
   <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span></div>`;
+  // every model beside the blend, day by day
+  const cols = SN.SNOW_MODELS.filter((m) => r.models[m.id]);
+  const mcell = (v) => (v == null ? '<td></td>' : `<td class="${v >= SN.SNOW_BIG ? 'big' : v < 2.5 ? 'nil' : ''}">${v < 2.5 ? '·' : fSnowN(v)}</td>`);
+  const models = `<div class="tablewrap"><table class="smod"><thead><tr><th></th><th class="bl">${t('snowBlend')}</th>${cols.map((m) => `<th>${m.name}</th>`).join('')}</tr></thead><tbody>${r.days.map((y, k) => {
+    const ms = dayMs(y.day);
+    return `<tr class="${k === 5 || k === 10 ? 'cut' : ''}"><th>${k === 0 ? t('today') : `${narrow.format(ms)} ${dom.format(ms).replace(/\D/g, '')}`}</th>${mcell(y.snow[li]).replace('<td class="', '<td class="bl ').replace('<td>', '<td class="bl">')}${cols.map((m) => mcell(r.models[m.id][k]?.[li])).join('')}</tr>`;
+  }).join('')}</tbody></table></div>
+  <p class="note">${t('snowModelsNote', { lv: lvName, v: fElev(r.levels[li].elevM), unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
-  const note = `<p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
+  const note = `<p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}</p>`;
   // Which models and where they come from goes in the page footer, with the other sources.
   $('#snowsrc').innerHTML = `${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`;
   // the next 48 hours at the same elevation
@@ -837,7 +881,7 @@ function snowCards(d) {
   <div class="legend"><span>${t('temp')}</span><span class="k snow">${t('snow')} (${S.lu === 'imp' ? 'in' : 'cm'}/h)</span><span>${t('snowLevel')} (${S.lu === 'imp' ? '×1000 ft' : 'm'})</span></div>
   <p class="note">${t('snowHoursNote', { lv: t('lv.' + r.levels[li].id), v: fElev(elev) })}</p>`;
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
-  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + sums + bars + note, tag) + card('snowHours', t('snowHours'), hourly);
+  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + note, tag) + card('snowHours', t('snowHours'), hourly) + card('snowModels', t('snowModels'), models);
 }
 function viewResort() {
   const d = dest();
