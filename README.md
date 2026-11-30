@@ -45,7 +45,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - One answer for the outbound or the return drive, leaving now or at an hour you pick in the next 7 days.
 - Judged for the vehicle set in Settings: a car that needs chains and has none gets a no-go where an AWD with snow tires gets a caution.
 - Counts snow that is forecast to fall as you cross, and snow that fell in the days before and is still frozen on the road.
-- Best time to leave, hour by hour and across the week. For the drive home it names the latest departure the forecast still calls clear; on the way out, the latest that still makes the lifts opening at 9.
+- When to leave, hour by hour and across the week: each hour coloured by the forecast, with its expected drive time.
 - Tells you when the drive reaches the mountain after dark, and when a thaw or rain earlier may have left ice on the road.
 - A share link that opens the same resort, direction and departure for someone else.
 
@@ -141,7 +141,7 @@ flowchart LR
 - Only NWS alerts about the road change the verdict (winter storm, blizzard, ice, snow squall, high wind, fog, flooding; `alertLevel` in `js/logic.js`). Others, such as Lake Wind Advisory or Freeze Warning, are listed without changing it. That includes Avalanche Warning and Watch: they are for the backcountry, and a slide path that threatens the highway shows up as a Caltrans closure.
 - A lane closure counts when it is in force as the drive reaches that stretch (within 30 minutes either way), not at any time during the drive.
 - Alternate routes are judged on every road they use (`alternates[].legs` in `js/config.js`): I-80 with CA-89 past Emerald Bay, CA-88 with CA-89 over Luther Pass.
-- For the drive home, the hour strip and the week chart name the latest departure of the day that the forecast still calls clear, when leaving later is worse (`lastClear` in `js/logic.js`). A change alert on a return trip states it, and sends a notification when it appears, goes, or moves two hours or more.
+- For the drive home, a change alert states the latest departure of the day that the forecast still calls clear, when leaving later is worse (`lastClear` in `js/logic.js`), and sends a notification when it appears, goes, or moves two hours or more.
 - The page additionally reads chain control straight from Caltrans on every load, so that part is always live. If those direct requests stop working while the page stays open, the reading from the scheduled refresh takes over as soon as it is the newer one.
 
 </details>

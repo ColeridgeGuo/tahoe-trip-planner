@@ -516,11 +516,6 @@ function viewVerdict() {
   const ev = L.evaluate(S.data, d, { departMs: dm, direction: S.direction, vehicle: S.vehicle });
   const day = L.dayKey(dm);
   const strip = L.departureStrip(S.data, d, S.ix, day, S.direction, Date.now(), S.vehicle);
-  const win = L.bestWindow(strip);
-  // On the way home: the last departure the forecast still calls clear, when later is worse.
-  const last = S.direction === 'back' ? L.lastClear(strip) : null;
-  // On the way out: the latest departure that still makes the lifts opening that morning.
-  const open = S.direction === 'out' ? L.leaveBy(S.data, d, S.ix, day, Date.now(), S.vehicle) : null;
   const pick = S.depart !== 'now';
   const ends = S.direction === 'out' ? [d.route.points[0], d.route.points.find((p) => p.id === d.route.townPoint)] : [d.route.points.find((p) => p.id === d.route.townPoint), d.route.points[0]];
 
@@ -563,7 +558,7 @@ function viewVerdict() {
     const sel = pick ? S.depart.h === s.h : L.hourOf(dm) === s.h;
     return `<button data-act="hour" data-v="${s.h}" class="${s.past ? 'past' : s.level}${s.heavy && !s.past ? ' heavy' : ''} ${sel ? 'sel' : ''}" ${s.past ? 'disabled' : ''} title="${fHour(s.h)}"><i></i><span>${s.h % 3 === 0 ? fHour(s.h) : ''}</span>${hasDrive ? `<span class="dr">${s.h % 3 === 0 && s.drive && !s.past ? fDur(s.drive.sec, true) : ''}</span>` : ''}</button>`;
   }).join('')}</div>
-  <p class="note"><b>${win ? `${t('bestWin')}: ${fHour(win.from)} – ${fHour(win.to + 1)}` : t('noWin')}${last?.h != null ? ` · ${t('lastOk', { h: fHour(last.h) })}` : ''}</b> · ${t('stripHint')}${hasDrive ? ' ' + t('stripDrive') : ''}</p>${open && !open.gone ? `<p class="note"><b>${t('openBy', { open: fTime(open.target + L.LIFT_OPEN.bufferMin * 6e4), v: fTime(open.ms) })}</b> · ${t(open.snowMin ? 'openSnow' : open.src === 'fixed' ? 'openFixed' : 'openHow', { n: L.LIFT_OPEN.bufferMin, s: open.snowMin })}</p>` : ''}`;
+  <p class="note">${t('stripHint')}${hasDrive ? ' ' + t('stripDrive') : ''}</p>`;
 
   const along = `<div class="tablewrap"><table><thead><tr><th></th><th>${t('time')}</th><th>${t('temp')}</th><th>${t('snowRate')}</th><th>${t('snowLevel')}</th><th>${t('gust')}</th></tr></thead><tbody>${ev.stops.map((s) => `<tr>
       <th>${esc(nm(s.point.name))}<small>${fElev(s.elevM)}</small></th><td>${fTime(s.ms)}${L.sunDown(s.point.lat, s.point.lon, s.ms) ? `<span class="night" title="${t('nightTip')}" aria-label="${t('nightTip')}">${svg('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>')}</span>` : ''}</td>${s.missing ? `<td colspan="4" class="muted">${t('noData')}</td>` : `<td>${fT0(s.temp)}</td><td class="${s.snow >= L.TH.snowHeavy ? 'bad' : s.snow >= L.TH.snowLight ? 'warn' : ''}">${s.snow > 0 ? fSnow(s.snow) + '/h' : s.qpf > 0.1 ? '🌧' : '–'}</td><td>${fElev(s.snowLevel)}</td><td>${fWind(s.gust)}</td>`}</tr>`).join('')}</tbody></table></div>`;
