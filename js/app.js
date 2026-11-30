@@ -42,7 +42,7 @@ const dest = () => DESTINATIONS.find((d) => d.id === S.destId) || DESTINATIONS[0
 // Another destination: its own data file is loaded, and what belonged to the last one is dropped.
 function switchDest(id) { destroyMap(); setPref('destId', id); store.set('dest', id); S.data = null; S.chainLiveAt = null; S.camsLoaded.clear(); loadData(); }
 const nm = (o) => (typeof o === 'string' ? o : o[S.lang] || o.en);
-const TABS = ['verdict', 'weather', 'roads', 'wear', 'resort', 'list'];
+const TABS = ['verdict', 'weather', 'roads', 'resort', 'list'];
 if (!TABS.includes(S.tab)) S.tab = 'verdict';
 // A saved destination that no longer exists would ask for a data file that is not there.
 if (!DESTINATIONS.some((d) => d.id === S.destId)) S.destId = DESTINATIONS[0].id;
@@ -247,7 +247,7 @@ const seg = (act, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l
 const dot = (level) => `<span class="dot ${level}"></span>`;
 // Collapsible section. Collapsed sections render without their body, so hidden images and streams never load.
 const folded = new Set(store.get('folded', []));
-// One icon per card, shown left of its title. The wear cards (one per day) share one.
+// One icon per card, shown left of its title.
 const CARD_IC = {
   basis: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   strip: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -332,7 +332,7 @@ function render() {
   // Keep the live map element across re-renders so tiles and the current view are not thrown away.
   const keep = MAP.map ? $('#map') : null;
   const view = viewState(m);
-  m.innerHTML = withFoldAll({ verdict: viewVerdict, weather: viewWeather, roads: viewRoads, wear: viewWear, resort: viewResort, list: viewList }[S.tab]());
+  m.innerHTML = withFoldAll({ verdict: viewVerdict, weather: viewWeather, roads: viewRoads, resort: viewResort, list: viewList }[S.tab]());
   viewState(m, view);
   const slot = $('#map');
   if (slot && keep) { slot.replaceWith(keep); drawMap(); } else if (slot) initMap(); else destroyMap();
@@ -741,22 +741,6 @@ function viewRoads() {
     card('alts', t('altTitle'), alts) + card('cams', t('camTitle'), cams, st('cams')) + foodCard + `<p class="note pad0">${t('srcTextNote')} · ${t('chainDir', { dir: dirLabel })}</p>`;
 }
 
-// ----- wear -----
-function viewWear() {
-  const d = dest();
-  const mtn = L.daily(S.data, S.ix, d.resort.summitPoint, 8, 16);
-  const town = L.daily(S.data, S.ix, d.route.townPoint, 7, 22);
-  const cards = mtn.filter((m) => m.n >= 3).map((m) => {
-    const tw = town.find((x) => x.day === m.day);
-    const c = L.clothing(m, tw);
-    const li = (a) => a.map((k) => `<li>${t('w.' + k)}</li>`).join('');
-    const title = `${fDay(m.day)}${fDay(m.day) === fDayFull(m.day) ? '' : ` <small>${fDayFull(m.day)}</small>`}`;
-    return card('wear' + S.ix.days.indexOf(m.day), title, `<div class="stats"><span>${t('feels')} <b>${fT(m.feelsLo ?? m.lo)}</b></span><span>${t('gust')} <b>${fWind(m.gust)}</b></span><span>${t('snow')} <b>${fSnow(m.snow)}</b></span></div>
-      <div class="two"><div><h3>${t('mountain')}</h3><ul>${li(c.mountain)}</ul></div><div><h3>${t('town')} <small>${tw ? `${fT0(tw.hi)} / ${fT0(tw.lo)}` : ''}</small></h3><ul>${li(c.town)}</ul></div></div>`, '', 'wear');
-  }).join('');
-  return cards || `<p class="muted pad">${t('noData')}</p>`;
-}
-
 // ----- resort -----
 // Snowfall for the next 15 days at the resort picked at the top of the page (data/snow.json, which holds every resort, written by the fetch script once an hour;
 // js/snow.js says how it is worked out). Read when the resort tab is shown and again once it is ten minutes
@@ -876,6 +860,9 @@ function viewResort() {
     <th>${fDay(x.day)}${isBest(x) ? `<small class="star">★ ${t('bestDay')}</small>` : ''}${x.rain ? `<small class="rain">${t(x.rain === 'all' ? 'rainAll' : 'rainBase')}</small>` : ''}</th>
     <td>${x.ratio ? Math.round(x.ratio) + ':1' : '–'}</td><td>${fWind(x.gust)}</td><td>${x.lift ? `<span class="badge ${x.lift.level === 'high' ? 'nogo' : x.lift.level === 'mod' ? 'caution' : 'ok'}">${t(x.lift.level)}</span>` : '–'}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('liftNote', { dest: esc(nm(d.name)) })}${days.some((x) => x.rain) ? ' ' + t('rainNote') : ''}</p>`;
 
+  // What to wear up there on each of those days: the layers, hands, face and lens, from the feels-like low,
+  // the gusts and the snow at the top during lift hours.
+  const wear = `<ul class="wear">${L.daily(S.data, S.ix, d.resort.summitPoint, 8, 16).filter((m) => m.n >= 3).map((m) => `<li><b>${fDay(m.day)}</b><span>${t('feels')} ${fT(m.feelsLo ?? m.lo)}</span><p>${L.clothing(m).map((k) => t('w.' + k)).join(' · ')}</p></li>`).join('')}</ul>`;
   const cams = `<div class="rcams">${d.resort.cams.map((c, i) => `<figure>${S.camsLoaded.has(i)
     ? `<iframe src="${esc(c.embed)}" title="${esc(nm(c.name))}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>`
     : `<button class="load" data-act="rcam" data-v="${i}">▶ ${t('camLoad')}</button>`}<figcaption>${esc(nm(c.name))}</figcaption></figure>`).join('')}</div>`;
@@ -889,7 +876,7 @@ function viewResort() {
     <th>${esc(cfg(x.id).name)}<small>${esc(nm(cfg(x.id).where))} · ${fElev(cfg(x.id).elevFt / 3.28084)}</small></th><td>${fSnow(x.depth)}</td><td>${fDelta(x.d24)}</td><td>${fDelta(x.d48)}</td><td>${x.water24 == null ? '–' : fRain(Math.max(0, x.water24))}</td><td>${fT0(x.temp)}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('obsNote', { when: fWhen(snAt) })}</p>` : `<p class="muted">${t('obsNone')}</p>`;
   const stObs = S.data.status.snotel;
   const obsCard = (d.resort.snotel || []).length ? card('obs', `${t('obsTitle')} · SNOTEL`, obs, stObs?.ok === false ? `<span class="tag bad">${stObs.dataAt ? t('srcStaleTag', { v: fAgo(stObs.dataAt) }) : t('loadFail')}</span>` : '') : '';
-  return snowCards(d) + card('outlook', `${esc(nm(d.name))} · ${t('outlook')}`, outlook) + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
+  return snowCards(d) + card('outlook', `${esc(nm(d.name))} · ${t('outlook')}`, outlook) + card('wear', t('wearTitle'), wear) + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
 }
 
 // ----- list -----

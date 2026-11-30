@@ -785,3 +785,16 @@ describe('daylight', () => {
     assert.deepEqual(part.dark.map((s) => s.point.id), ['town']);
   });
 });
+
+describe('what to wear on the mountain', () => {
+  test('a mild clear day needs little', () => {
+    assert.deepEqual(L.clothing({ lo: 5, feelsLo: 4, snow: 0, pop: 0, gust: 10, sky: 10 }), ['midNone', 'shellSoft', 'handsSpring', 'lensSun']);
+  });
+  test('a cold windy storm day adds mittens, a face cover and warmers', () => {
+    assert.deepEqual(L.clothing({ lo: -12, feelsLo: -18, snow: 80, pop: 90, gust: 60, sky: 100 }), ['midPuffy', 'shellInsulated', 'handsMitts', 'faceCover', 'lensLow', 'warmers']);
+  });
+  test('wind alone calls for a face cover, and no forecast gives nothing', () => {
+    assert.ok(L.clothing({ lo: 0, snow: 0, gust: 45 }).includes('faceCover'));
+    assert.deepEqual(L.clothing(null), []);
+  });
+});

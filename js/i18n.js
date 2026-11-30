@@ -1,6 +1,6 @@
 export const STR = {
   zh: {
-    tabs: { verdict: '建议', weather: '天气', roads: '路况', wear: '穿衣', resort: '雪场', list: '清单' },
+    tabs: { verdict: '建议', weather: '天气', roads: '路况', resort: '雪场', list: '清单' },
     go: '可以出发', caution: '可以去，要小心', nogo: '别去',
     goSub: '路上没有会拦住你的东西。', cautionSub: '能走，但下面标黄的几项要留意。', nogoSub: '下面标红的任意一项都足以让这趟不值得。',
     out: '去程', back: '返程', now: '现在出发', pick: '选时间', today: '今天', tomorrow: '明天',
@@ -78,14 +78,12 @@ export const STR = {
     closTitle: '封路与车道关闭', closNone: '未来 7 天没有记录。', closNone48: '未来 48 小时主线没有车道关闭。', closMore: '更晚的计划和匝道关闭（{n}）', activeNow: '进行中', upcoming: '计划', until: '至', indefinite: '结束时间未定', delay: '延误约 {d} 分钟', lanesOf: '关闭 {a}/{b} 车道',
     food: { title: '沿路吃饭', arrive: '约 {v} 到', open: '到时大概营业', closing: '到时快关门了（约 {n} 分钟后）', closed: '到时大概没开', opensIn: '到时还没开，约 {v} 后开门', unknown: '营业时间未录', openOnly: '只看到时营业', noneOpen: '按这个出发时间，到时都没开。', fromNow: '现在出发', from: '{when} 出发', note: '到达时间按当前车程推算，不含停留。营业时间是手工录入的，可能已变，点店名在 Google Maps 里确认。' },
     incTitle: 'CHP 实时事故', incNoneShort: '目前没有记录。', camTitle: '沿途摄像头', camHint: '自西向东。点图看大图。', openStream: '看直播', streamWait: '正在连接直播…', streamFail: '直播暂时连不上，可以再试一次。', streamRetry: '重试直播', srcTextNote: 'Caltrans 和 CHP 的原始描述是英文，按原文显示。',
-    wearTitle: '按天穿衣', mountain: '山上', town: '镇上 / 开车', feels: '体感最低',
+    wearTitle: '山上穿什么', feels: '体感最低',
     w: {
-      baseHeavy: '厚款保暖内衣', baseMid: '中厚保暖内衣', baseLight: '薄款速干内衣',
       midPuffy: '抓绒 + 薄羽绒两层中间层', midFleece: '抓绒或薄羽绒中间层', midLight: '薄抓绒', midNone: '不用中间层，带件薄的备用',
       shellInsulated: '带保暖的防水雪服', shellHard: '防水硬壳雪服', shellSoft: '软壳或薄外套就够',
       handsMitts: '连指手套 + 内胆', handsGloves: '保暖手套', handsSpring: '薄手套',
       faceCover: '面罩或围脖护脸', lensLow: '阴天 / 下雪用的浅色镜片', lensSun: '晴天深色镜片，涂防晒', lensAll: '全天候镜片', warmers: '暖宝宝（手、脚）',
-      townParka: '厚羽绒服', townPuffy: '羽绒服', townJacket: '外套或抓绒', townLight: '薄外套', townBoots: '防水雪地靴', townHat: '帽子和手套',
     },
     resortCams: '官方摄像头直播', camLoad: '点击加载直播', outlook: '滑雪日展望', fresh: '新雪', liftRisk: '停缆风险', low: '低', mod: '中', high: '高', bestDay: '最值得去', official: '官方页面', lifts: '缆车与雪道开放', snowReport: '雪况报告', allCams: '全部摄像头',
     liftNote: '缆车开放状态请看 {dest} 官方页面，它不提供可抓取的数据。这里的停缆风险是按 NWS 山顶阵风预报估的。',
@@ -121,7 +119,7 @@ export const STR = {
     dest: '目的地', refresh: '刷新', dataAt: '数据', chainLive: '链条', ago: '{v}前', min: '分钟', hr: '小时', justNow: '刚刚', loading: '加载中…', loadFail: '数据加载失败', srcStaleTag: '沿用 {v}的数据', offline: '离线 · 显示的是{when}的数据（{ago}）', srcs: '数据来源：Caltrans、CHP、NWS、TomTom。估算仅供参考，上路前以官方信息为准。',
   },
   en: {
-    tabs: { verdict: 'Verdict', weather: 'Weather', roads: 'Roads', wear: 'Wear', resort: 'Resort', list: 'List' },
+    tabs: { verdict: 'Verdict', weather: 'Weather', roads: 'Roads', resort: 'Resort', list: 'List' },
     go: 'Good to go', caution: 'Go, with care', nogo: "Don't go",
     goSub: 'Nothing on the road should stop you.', cautionSub: 'Drivable, but watch the amber items below.', nogoSub: 'Any red item below is enough to skip this trip.',
     out: 'Outbound', back: 'Return', now: 'Leave now', pick: 'Pick a time', today: 'Today', tomorrow: 'Tomorrow',
@@ -199,14 +197,12 @@ export const STR = {
     closTitle: 'Closures and lane closures', closNone: 'Nothing logged for the next 7 days.', closNone48: 'No mainline lane closures in the next 48 hours.', closMore: 'Later plans and ramp closures ({n})', activeNow: 'Active', upcoming: 'Planned', until: 'until', indefinite: 'end time unknown', delay: '~{d} min delay', lanesOf: '{a} of {b} lanes closed',
     food: { title: 'Food along the way', arrive: 'There about {v}', open: 'Probably open then', closing: 'Closing soon after you arrive (about {n} min)', closed: 'Probably closed then', opensIn: 'Not open yet, opens in about {v}', unknown: 'Hours not entered', openOnly: 'Open on arrival only', noneOpen: 'Nothing is open on arrival for this departure.', fromNow: 'Leaving now', from: 'Leaving {when}', note: 'Arrival times follow the current drive time, with no stops. Opening hours are entered by hand and may have changed: tap a name to check on Google Maps.' },
     incTitle: 'CHP live incidents', incNoneShort: 'Nothing logged right now.', camTitle: 'Cameras along the route', camHint: 'West to east. Tap to enlarge.', openStream: 'Live stream', streamWait: 'Connecting to the live stream…', streamFail: 'The live stream is not answering right now. Try again.', streamRetry: 'Retry live stream', srcTextNote: 'Caltrans and CHP descriptions are shown in their original English.',
-    wearTitle: 'What to wear, by day', mountain: 'On the mountain', town: 'In town / driving', feels: 'Feels-like low',
+    wearTitle: 'What to wear on the mountain', feels: 'Feels-like low',
     w: {
-      baseHeavy: 'Heavyweight base layer', baseMid: 'Midweight base layer', baseLight: 'Light wicking base layer',
       midPuffy: 'Fleece plus a light down layer', midFleece: 'Fleece or light down mid layer', midLight: 'Light fleece', midNone: 'No mid layer; pack a thin spare',
       shellInsulated: 'Insulated waterproof shell', shellHard: 'Waterproof hard shell', shellSoft: 'Soft shell or light jacket is enough',
       handsMitts: 'Mittens with liners', handsGloves: 'Insulated gloves', handsSpring: 'Light gloves',
       faceCover: 'Balaclava or neck gaiter', lensLow: 'Low-light goggle lens', lensSun: 'Dark lens and sunscreen', lensAll: 'All-round lens', warmers: 'Hand and toe warmers',
-      townParka: 'Heavy down parka', townPuffy: 'Down jacket', townJacket: 'Jacket or fleece', townLight: 'Light jacket', townBoots: 'Waterproof snow boots', townHat: 'Hat and gloves',
     },
     resortCams: 'Official live cams', camLoad: 'Tap to load live view', outlook: 'Ski-day outlook', fresh: 'Fresh', liftRisk: 'Wind-hold risk', low: 'Low', mod: 'Medium', high: 'High', bestDay: 'Best day', official: 'Official pages', lifts: 'Lift and terrain status', snowReport: 'Snow report', allCams: 'All cams',
     liftNote: 'For lift status see the official {dest} page; it offers no machine-readable feed. Wind-hold risk here is estimated from NWS summit gust forecasts.',

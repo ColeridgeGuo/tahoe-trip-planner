@@ -58,11 +58,10 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - Caltrans cameras, with the live stream played in the page (hls.js) where one exists.
 - Alternate routes, each judged on every road it uses.
 
-**Weather, Wear and Resort**
+**Weather and Resort**
 
 - A 7-day forecast for each point on the route, shown for the moment you drive past it.
-- What to wear on the mountain and in town, from the feels-like low, gusts and snowfall.
-- A 15-day snowfall forecast (several models blended, with ranges and chances), a ski-day outlook (snow ratio, gusts, wind-hold risk, and a flag on days when rain is likely at the base or top to bottom), measured snow depth from SNOTEL and the resort webcams.
+- A 15-day snowfall forecast (several models blended, with ranges and chances), a ski-day outlook (snow ratio, gusts, wind-hold risk, and a flag on days when rain is likely at the base or top to bottom), what to wear on the mountain each day (layers, gloves, face cover, goggle lens), measured snow depth from SNOTEL and the resort webcams.
 
 **Alerts and checklist**
 
