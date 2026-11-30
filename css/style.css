@@ -160,14 +160,12 @@ details summary{cursor:pointer;color:var(--accent);font-size:0.8125rem;padding:0
 .cam img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--line)}
 .cam span{display:block;padding:0.3125rem 0.5rem 0.4375rem;font-size:0.75rem;font-weight:600}
 .cam small{display:block;font-size:0.6875rem}
-/* wear */
-.wear h2 small{font-size:0.75rem}
-.stats{display:flex;gap:0.375rem 1rem;flex-wrap:wrap;font-size:0.8125rem;color:var(--mute);margin-bottom:0.625rem}
-.stats b{color:var(--ink)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
-@media (max-width:480px){.two{grid-template-columns:1fr;gap:0.625rem}}
-.two ul{margin:0;padding-left:1.125rem;font-size:0.875rem}
 /* resort */
+.wear{list-style:none;margin:0;padding:0}
+.wear li{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 0.625rem;padding:0.5rem 0;border-top:1px solid var(--line)}
+.wear li:first-child{border-top:0;padding-top:0}.wear li:last-child{padding-bottom:0}
+.wear li span{font-size:0.8125rem;color:var(--mute)}
+.wear li p{flex-basis:100%;margin:0.125rem 0 0;font-size:0.875rem}
 .rcams{display:grid;grid-template-columns:repeat(auto-fill,minmax(16.25rem,1fr));gap:0.625rem}
 .rcams figure{margin:0}
 .rcams iframe,.rcams .load{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:0.625rem;background:var(--soft)}

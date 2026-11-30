@@ -668,26 +668,19 @@ export function skiDays(data, dest, ix) {
 }
 
 // ---------- clothing ----------
-// Returns i18n keys; the UI turns them into text.
-export function clothing(mtn, town) {
-  const out = { mountain: [], town: [] };
-  if (mtn) {
-    const f = mtn.feelsLo ?? mtn.lo;
-    const wet = mtn.snow >= 5 || (mtn.pop ?? 0) >= 50;
-    out.mountain.push(f <= -12 ? 'baseHeavy' : f <= -4 ? 'baseMid' : 'baseLight');
-    out.mountain.push(f <= -12 ? 'midPuffy' : f <= -5 ? 'midFleece' : f <= 2 ? 'midLight' : 'midNone');
-    out.mountain.push(f <= -8 ? 'shellInsulated' : wet || f <= 2 ? 'shellHard' : 'shellSoft');
-    out.mountain.push(f <= -10 ? 'handsMitts' : f <= -3 ? 'handsGloves' : 'handsSpring');
-    if (f <= -10 || (mtn.gust ?? 0) >= 40) out.mountain.push('faceCover');
-    out.mountain.push(wet || (mtn.sky ?? 50) >= 70 ? 'lensLow' : (mtn.sky ?? 50) <= 30 ? 'lensSun' : 'lensAll');
-    if (f <= -15) out.mountain.push('warmers');
-  }
-  if (town) {
-    const t = town.lo;
-    out.town.push(t <= -8 ? 'townParka' : t <= 2 ? 'townPuffy' : t <= 10 ? 'townJacket' : 'townLight');
-    if (town.snow >= 10 || (town.pop ?? 0) >= 50) out.town.push('townBoots');
-    if (t <= -3) out.town.push('townHat');
-  }
+// What to wear on the mountain for one day of the forecast there, as i18n keys the UI turns into text:
+// the layers over the base layer, hands, face, goggle lens.
+export function clothing(mtn) {
+  if (!mtn) return [];
+  const out = [];
+  const f = mtn.feelsLo ?? mtn.lo;
+  const wet = mtn.snow >= 5 || (mtn.pop ?? 0) >= 50;
+  out.push(f <= -12 ? 'midPuffy' : f <= -5 ? 'midFleece' : f <= 2 ? 'midLight' : 'midNone');
+  out.push(f <= -8 ? 'shellInsulated' : wet || f <= 2 ? 'shellHard' : 'shellSoft');
+  out.push(f <= -10 ? 'handsMitts' : f <= -3 ? 'handsGloves' : 'handsSpring');
+  if (f <= -10 || (mtn.gust ?? 0) >= 40) out.push('faceCover');
+  out.push(wet || (mtn.sky ?? 50) >= 70 ? 'lensLow' : (mtn.sky ?? 50) <= 30 ? 'lensSun' : 'lensAll');
+  if (f <= -15) out.push('warmers');
   return out;
 }
 
