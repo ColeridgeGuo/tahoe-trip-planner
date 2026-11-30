@@ -15,7 +15,7 @@ const ROOT = new URL('../../', import.meta.url);
 const SITE = 'https://tahoe.test/';
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
 const H = 36e5;
-const TABS = ['verdict', 'weather', 'roads', 'resort', 'list'];
+const TABS = ['verdict', 'weather', 'roads', 'resort'];
 
 // A data file as the fetch script writes it, starting at the current hour. `storm` fills in everything that
 // only shows in bad weather: snow, chain control, a closure, an incident, an alert, signs, a thaw and rain.

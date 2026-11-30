@@ -1,6 +1,6 @@
 export const STR = {
   zh: {
-    tabs: { verdict: '建议', weather: '天气', roads: '路况', resort: '雪场', list: '清单' },
+    tabs: { verdict: '建议', weather: '天气', roads: '路况', resort: '雪场' },
     go: '可以出发', caution: '可以去，要小心', nogo: '别去',
     goSub: '路上没有会拦住你的东西。', cautionSub: '能走，但下面标黄的几项要留意。', nogoSub: '下面标红的任意一项都足以让这趟不值得。',
     out: '去程', back: '返程', now: '现在出发', pick: '选时间', today: '今天', tomorrow: '明天',
@@ -87,13 +87,12 @@ export const STR = {
     },
     resortCams: '官方摄像头直播', camLoad: '点击加载直播', outlook: '滑雪日展望', fresh: '新雪', liftRisk: '停缆风险', low: '低', mod: '中', high: '高', bestDay: '最值得去', official: '官方页面', lifts: '缆车与雪道开放', snowReport: '雪况报告', allCams: '全部摄像头',
     liftNote: '缆车开放状态请看 {dest} 官方页面，它不提供可抓取的数据。这里的停缆风险是按 NWS 山顶阵风预报估的。',
-    listTitle: '出发前要带的', listHint: '带上车后打勾。', addPh: '例如：雪镜备用镜片、暖宝宝', add: '添加', clearDone: '清除已打勾', empty: '清单是空的。', packed: '已带上',
-    sync: { off: '仅本机', ok: '已同步', busy: '同步中…', err: '同步失败', setup: '设置同步' },
+    sync: { ok: '已同步', busy: '同步中…', err: '同步失败' },
     tip: { zh: '中文', en: 'English', C: '摄氏度', F: '华氏度', imp: '英制', met: '公制', theme: '外观', refresh: '刷新数据', settings: '设置' },
     settings: '设置', theme: '外观', th: { auto: '跟随设备', light: '浅色', dark: '深色' }, lang: '语言', units: '单位', vehicle: '车辆', awd: '四驱 / AWD', twd: '两驱', snowTires: 'M+S 或雪胎', chains: '随车带链条', ev: '电车',
     syncWhy: { token: 'GitHub 不认这个令牌：可能粘贴的不是令牌、没复制完整，或已过期。点“断开”后重新粘贴。', scope: '这个令牌没有 gist 权限，或用量超限。请生成一个勾选了 gist 的令牌，点“断开”后重新粘贴。', github: 'GitHub 那边出错了，稍后再试。', net: '连不上 GitHub，检查网络后再试。' },
     unsaved: '令牌还没保存，要保存吗？', discard: '不保存',
-    syncTitle: '清单跨设备同步', syncHelp: '在 GitHub 生成一个只勾选 gist 权限的令牌，每台设备粘贴一次。清单存在你自己的私密 Gist 里，令牌只保存在这台设备的浏览器里。', tokenPh: 'GitHub 令牌 (ghp_… 或 github_pat_…)', save: '保存并同步', disconnect: '断开', makeToken: '生成令牌', close: '关闭',
+    syncTitle: 'GitHub 同步', syncHelp: '变化提醒要用到。在 GitHub 生成一个只勾选 gist 权限的令牌，每台设备粘贴一次。提醒的设置存在你自己的私密 Gist 里，令牌只保存在这台设备的浏览器里。', tokenPh: 'GitHub 令牌 (ghp_… 或 github_pat_…)', save: '保存并同步', disconnect: '断开', makeToken: '生成令牌', close: '关闭',
     al: {
       title: '变化提醒', help: '在“建议”页选好出发时间后开提醒：出行结论或链条管制等级一变，或者车程比上次通知时多出或少了 30 分钟以上，就推送到这台设备；出发前一晚 8 点和出发前 2 小时还会各发一条汇总。每 15 分钟检查一次，到出发为止。每个雪场的去程和返程可以各设一个。',
       remind: '有变化提醒我', move: '改成提醒这个时间', on: '已开提醒 · {when}出发', off: '取消提醒', saving: '保存中…', failed: '提醒没保存成功，请再试一次。',
@@ -119,7 +118,7 @@ export const STR = {
     dest: '目的地', refresh: '刷新', dataAt: '数据', chainLive: '链条', ago: '{v}前', min: '分钟', hr: '小时', justNow: '刚刚', loading: '加载中…', loadFail: '数据加载失败', srcStaleTag: '沿用 {v}的数据', offline: '离线 · 显示的是{when}的数据（{ago}）', srcs: '数据来源：Caltrans、CHP、NWS、TomTom。估算仅供参考，上路前以官方信息为准。',
   },
   en: {
-    tabs: { verdict: 'Verdict', weather: 'Weather', roads: 'Roads', resort: 'Resort', list: 'List' },
+    tabs: { verdict: 'Verdict', weather: 'Weather', roads: 'Roads', resort: 'Resort' },
     go: 'Good to go', caution: 'Go, with care', nogo: "Don't go",
     goSub: 'Nothing on the road should stop you.', cautionSub: 'Drivable, but watch the amber items below.', nogoSub: 'Any red item below is enough to skip this trip.',
     out: 'Outbound', back: 'Return', now: 'Leave now', pick: 'Pick a time', today: 'Today', tomorrow: 'Tomorrow',
@@ -206,13 +205,12 @@ export const STR = {
     },
     resortCams: 'Official live cams', camLoad: 'Tap to load live view', outlook: 'Ski-day outlook', fresh: 'Fresh', liftRisk: 'Wind-hold risk', low: 'Low', mod: 'Medium', high: 'High', bestDay: 'Best day', official: 'Official pages', lifts: 'Lift and terrain status', snowReport: 'Snow report', allCams: 'All cams',
     liftNote: 'For lift status see the official {dest} page; it offers no machine-readable feed. Wind-hold risk here is estimated from NWS summit gust forecasts.',
-    listTitle: 'Things to bring', listHint: 'Tick once it is in the car.', addPh: 'e.g. spare goggle lens, hand warmers', add: 'Add', clearDone: 'Clear ticked', empty: 'Nothing on the list.', packed: 'packed',
-    sync: { off: 'This device only', ok: 'Synced', busy: 'Syncing…', err: 'Sync failed', setup: 'Set up sync' },
+    sync: { ok: 'Synced', busy: 'Syncing…', err: 'Sync failed' },
     tip: { zh: '中文', en: 'English', C: 'Celsius', F: 'Fahrenheit', imp: 'Imperial', met: 'Metric', theme: 'Appearance', refresh: 'Refresh data', settings: 'Settings' },
     settings: 'Settings', theme: 'Appearance', th: { auto: 'Match device', light: 'Light', dark: 'Dark' }, lang: 'Language', units: 'Units', vehicle: 'Vehicle', awd: '4WD / AWD', twd: '2WD', snowTires: 'M+S or snow tires', chains: 'Chains in the car', ev: 'Electric',
     syncWhy: { token: 'GitHub rejected this token: it may not be a token, may be incomplete, or has expired. Disconnect and paste it again.', scope: 'This token lacks the gist permission, or is over its rate limit. Create one with gist ticked, disconnect, and paste it again.', github: 'GitHub returned an error. Try again later.', net: 'Could not reach GitHub. Check the connection and try again.' },
     unsaved: 'The token is not saved yet. Save it?', discard: 'Don’t save',
-    syncTitle: 'Sync the list across devices', syncHelp: 'Create a GitHub token with only the gist scope and paste it once per device. The list lives in a private Gist of yours; the token stays in this browser.', tokenPh: 'GitHub token (ghp_… or github_pat_…)', save: 'Save and sync', disconnect: 'Disconnect', makeToken: 'Create token', close: 'Close',
+    syncTitle: 'GitHub sync', syncHelp: 'Needed for change alerts. Create a GitHub token with only the gist scope and paste it once per device. The alert settings live in a private Gist of yours; the token stays in this browser.', tokenPh: 'GitHub token (ghp_… or github_pat_…)', save: 'Save and sync', disconnect: 'Disconnect', makeToken: 'Create token', close: 'Close',
     al: {
       title: 'Change alerts', help: 'Pick a departure time on the Verdict tab and turn on the alert: this device gets a notification whenever the verdict or the chain-control level changes, or the drive time moves 30 minutes or more from the last one reported, plus a summary at 8 pm the evening before and two hours before leaving. Checked every 15 minutes until you leave. One each for the outbound and the return trip, per resort.',
       remind: 'Alert me if this changes', move: 'Watch this time instead', on: 'Alert on · leaving {when}', off: 'Turn off', saving: 'Saving…', failed: 'The alert was not saved. Please try again.',

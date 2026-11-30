@@ -1,7 +1,7 @@
 import { DESTINATIONS, DEFAULT_VEHICLE, CARTO_KEY, TOMTOM_WEB_KEY } from './config.js';
 import { CC_URL, normalizeChain } from './normalize.js';
 import { makeT } from './i18n.js';
-import { list, gist } from './sync.js';
+import { account, gist } from './sync.js';
 import { alerts } from './alerts.js';
 import { FOOD } from './food.js';
 import * as L from './logic.js';
@@ -42,7 +42,7 @@ const dest = () => DESTINATIONS.find((d) => d.id === S.destId) || DESTINATIONS[0
 // Another destination: its own data file is loaded, and what belonged to the last one is dropped.
 function switchDest(id) { destroyMap(); setPref('destId', id); store.set('dest', id); S.data = null; S.chainLiveAt = null; S.camsLoaded.clear(); loadData(); }
 const nm = (o) => (typeof o === 'string' ? o : o[S.lang] || o.en);
-const TABS = ['verdict', 'weather', 'roads', 'resort', 'list'];
+const TABS = ['verdict', 'weather', 'roads', 'resort'];
 if (!TABS.includes(S.tab)) S.tab = 'verdict';
 // A saved destination that no longer exists would ask for a data file that is not there.
 if (!DESTINATIONS.some((d) => d.id === S.destId)) S.destId = DESTINATIONS[0].id;
@@ -271,7 +271,6 @@ const CARD_IC = {
   obs: '<path d="M2 20h20M6 20V10M10 20V4M14 20v-8M18 20v-5"/>',
   rcams: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
   links: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14L21 3"/>',
-  list: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
 };
 function card(key, title, body, extra = '', cls = '') {
   const c = folded.has(key);
@@ -327,12 +326,12 @@ function render() {
   alerts.context({ lang: S.lang, vehicle: S.vehicle });
   renderChrome();
   const m = $('#main');
-  if (!S.data) { m.innerHTML = `<p class="muted pad">${S.error ? `${t('loadFail')}: ${esc(S.error)}` : t('loading')}</p>`; if (S.tab === 'list') m.innerHTML = viewList(); return; }
+  if (!S.data) { m.innerHTML = `<p class="muted pad">${S.error ? `${t('loadFail')}: ${esc(S.error)}` : t('loading')}</p>`; return; }
   dropPastDepart();
   // Keep the live map element across re-renders so tiles and the current view are not thrown away.
   const keep = MAP.map ? $('#map') : null;
   const view = viewState(m);
-  m.innerHTML = withFoldAll({ verdict: viewVerdict, weather: viewWeather, roads: viewRoads, resort: viewResort, list: viewList }[S.tab]());
+  m.innerHTML = withFoldAll({ verdict: viewVerdict, weather: viewWeather, roads: viewRoads, resort: viewResort }[S.tab]());
   viewState(m, view);
   const slot = $('#map');
   if (slot && keep) { slot.replaceWith(keep); drawMap(); } else if (slot) initMap(); else destroyMap();
@@ -460,10 +459,9 @@ function foodOpenText(o) {
 }
 const fGap = (min) => (min < 60 ? (S.lang === 'zh' ? `${min} 分钟` : `${min} min`) : fDur(min * 60));
 const foodCls = (o) => (o.state === 'open' ? 'ok' : o.state === 'closing' ? 'caution' : 'na');
-// Background refreshes must not reload live streams or steal focus from the list input.
+// Background refreshes must not reload live streams.
 function softRender() {
   if (S.tab === 'resort' && S.camsLoaded.size) return renderChrome();
-  if (S.tab === 'list' && document.activeElement?.id === 'newItem') return renderChrome();
   render();
 }
 
@@ -879,16 +877,6 @@ function viewResort() {
   return snowCards(d) + card('outlook', `${esc(nm(d.name))} · ${t('outlook')}`, outlook) + card('wear', t('wearTitle'), wear) + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
 }
 
-// ----- list -----
-function viewList() {
-  const items = list.visible();
-  const st = list.status();
-  return card('list', t('listTitle'), `<p class="note">${t('listHint')}</p>
-    <form class="add" data-form="add"><input id="newItem" autocomplete="off" maxlength="200" placeholder="${t('addPh')}" aria-label="${t('add')}"><button>${t('add')}</button></form>
-    <ul class="todo">${items.map((i) => `<li class="${i.done ? 'done' : ''}"><label><input type="checkbox" data-change="toggle" data-v="${i.id}" ${i.done ? 'checked' : ''}><span>${esc(i.text)}</span></label><button class="x" data-act="del" data-v="${i.id}" aria-label="delete">×</button></li>`).join('') || `<li class="muted">${t('empty')}</li>`}</ul>
-    ${items.some((i) => i.done) ? `<button class="ghost" data-act="clearDone">${t('clearDone')}</button>` : ''}`, `<button class="tag link ${st}" data-act="settings">${st === 'off' ? t('sync.setup') : t('sync.' + st)}</button>`);
-}
-
 // ----- dialogs -----
 // A token typed but not yet saved. Kept so that redrawing the dialog, or closing it by a click outside, does not lose it.
 let tokenDraft = '';
@@ -911,17 +899,17 @@ function openSettings() {
     <h3>${t('lang')}</h3>${seg('lang', S.lang, [['zh', '中', t('tip.zh')], ['en', 'EN', t('tip.en')]])}
     <h3>${t('units')}</h3><div class="segs">${seg('tu', S.tu, [['C', '°C', t('tip.C')], ['F', '°F', t('tip.F')]])}${seg('lu', S.lu, [['imp', 'in·ft', t('tip.imp')], ['met', 'cm·m', t('tip.met')]])}</div>
     <h3>${t('vehicle')}</h3>${seg('drive', v.drive, [['awd', t('awd')], ['2wd', t('twd')]])}<div class="chks">${chk('snowTires', t('snowTires'))}${chk('chains', t('chains'))}${chk('ev', t('ev'))}</div>
-    <h3>${t('syncTitle')}</h3><p class="note">${t('syncHelp')} <a href="https://github.com/settings/tokens/new?scopes=gist&description=Tahoe%20Run%20checklist" target="_blank" rel="noopener">${t('makeToken')} ↗</a></p>
-    ${list.hasToken() ? `<p><span class="tag ${list.status()}">${t('sync.' + list.status())}</span> <button type="button" class="ghost" data-act="disconnect">${t('disconnect')}</button></p>${list.status() === 'err' ? `<p class="note">${syncWhy()}</p>` : ''}`
+    <h3>${t('syncTitle')}</h3><p class="note">${t('syncHelp')} <a href="https://github.com/settings/tokens/new?scopes=gist&description=Tahoe%20Trip%20Planner" target="_blank" rel="noopener">${t('makeToken')} ↗</a></p>
+    ${account.hasToken() ? `<p><span class="tag ${account.status()}">${t('sync.' + account.status())}</span> <button type="button" class="ghost" data-act="disconnect">${t('disconnect')}</button></p>${account.status() === 'err' ? `<p class="note">${syncWhy()}</p>` : ''}`
       : `<div class="add"><input id="token" type="password" autocomplete="off" placeholder="${t('tokenPh')}" value="${esc(tokenDraft)}"><button type="button" data-act="connect">${t('save')}</button></div>`}
     <h3>${t('al.title')}</h3><p class="note">${t('al.help')}</p>${alertSettings()}
-    ${closeAsk && !list.hasToken() ? `<div class="confirm" role="alert"><p>${t('unsaved')}</p><button type="button" data-act="connect">${t('save')}</button><button type="button" class="ghost" data-act="discard">${t('discard')}</button></div>`
+    ${closeAsk && !account.hasToken() ? `<div class="confirm" role="alert"><p>${t('unsaved')}</p><button type="button" data-act="connect">${t('save')}</button><button type="button" class="ghost" data-act="discard">${t('discard')}</button></div>`
       : ''}</form>`;
   if (!$('#dlg').open) $('#dlg').showModal();
 }
-// Why the checklist sync failed, in words: the token was rejected, lacks the gist permission, or GitHub was unreachable.
+// Why the sync failed, in words: the token was rejected, lacks the gist permission, or GitHub was unreachable.
 function syncWhy() {
-  const e = list.error();
+  const e = account.error();
   const code = +(/GitHub (\d+)/.exec(e) || [])[1];
   return `${t(code === 401 ? 'syncWhy.token' : code === 403 || code === 404 ? 'syncWhy.scope' : code ? 'syncWhy.github' : 'syncWhy.net')} <span class="muted">(${esc(e)})</span>`;
 }
@@ -1084,7 +1072,7 @@ document.addEventListener('click', (e) => {
     case 'wx': S.wxPoint = v; break;
     case 'snowLevel': S.snowLevel = +v; break;
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
-    case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (list.hasToken()) list.sync(); return;
+    case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (account.hasToken()) account.sync(); return;
     case 'settings': t = makeT(S.lang); return openSettings();
     case 'cam': return openCam(+v);
     case 'camLive': return playLive(+v);
@@ -1114,12 +1102,10 @@ document.addEventListener('click', (e) => {
       if (!open) S.camsLoaded.clear(); // stop the streams
       break;
     }
-    case 'del': list.remove(v); return;
-    case 'clearDone': list.clearDone(); return;
     case 'drive': S.vehicle.drive = v; store.set('vehicle', S.vehicle); openSettings(); break;
-    case 'connect': { const tok = $('#token').value; if (tok.trim()) { const ask = closeAsk; tokenDraft = ''; closeAsk = false; list.connect(tok).then(() => (ask && list.status() !== 'err' ? $('#dlg').close() : openSettings())); } return; }
+    case 'connect': { const tok = $('#token').value; if (tok.trim()) { const ask = closeAsk; tokenDraft = ''; closeAsk = false; account.connect(tok).then(() => (ask && account.status() !== 'err' ? $('#dlg').close() : openSettings())); } return; }
     case 'discard': tokenDraft = ''; closeAsk = false; $('#dlg').close(); return;
-    case 'disconnect': list.disconnect(); return openSettings();
+    case 'disconnect': account.disconnect(); return openSettings();
     case 'alertOn': { // asks for notification permission, so it has to start inside this tap
       const h = pickedHour();
       if (!h) break;
@@ -1143,25 +1129,16 @@ document.addEventListener('change', (e) => {
     case 'day': S.depart = { day: el.value, h: hourOn(el.value, S.depart === 'now' ? 8 : S.depart.h) }; break;
     case 'hour': S.depart = { day: S.depart === 'now' ? L.dayKey(Date.now()) : S.depart.day, h: +el.value }; break;
     case 'dest': switchDest(el.value); break;
-    case 'toggle': list.toggle(el.dataset.v); return;
     case 'veh': S.vehicle[el.dataset.v] = el.checked; store.set('vehicle', S.vehicle); break;
     default: return;
   }
   render();
 });
-document.addEventListener('submit', (e) => {
-  if (e.target.dataset.form !== 'add') return;
-  e.preventDefault();
-  const inp = $('#newItem');
-  list.add(inp.value);
-  render();
-  $('#newItem')?.focus();
-});
 window.addEventListener('hashchange', () => {
   const k = location.hash.slice(1);
   if (TABS.includes(k)) { S.tab = k; render(); window.scrollTo(0, 0); liveChain(); }
 });
-list.subscribe(() => { if (S.tab === 'list') { const typing = document.activeElement?.id === 'newItem' && $('#newItem').value; if (!typing) render(); } if ($('#dlg').open && $('#token') == null && $('#dlg h3')) openSettings(); });
+account.subscribe(() => { if ($('#dlg').open && $('#token') == null && $('#dlg h3')) openSettings(); });
 alerts.subscribe(() => { if (S.tab === 'verdict' && S.data) softRender(); });
 // The same link, while the page is already open: a tapped alert (sw.js) asks for the view of its departure.
 function openView(url) {
@@ -1195,7 +1172,7 @@ async function takeOpen() {
   } catch { return null; }
 }
 const openPending = () => takeOpen().then((url) => { if (url) openView(url); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadData(); if (list.hasToken()) list.sync(); alerts.refresh(); openPending(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadData(); if (account.hasToken()) account.sync(); alerts.refresh(); openPending(); } });
 setInterval(() => { if (!document.hidden) loadData(); }, 5 * 6e4);
 // If the device switches to the scheme that was pinned by hand, go back to following the device.
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
@@ -1203,7 +1180,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
   drawMap();
 });
 
-window.addEventListener('online', () => { loadData(); if (list.hasToken()) list.sync(); });
+window.addEventListener('online', () => { loadData(); if (account.hasToken()) account.sync(); });
 if ('serviceWorker' in navigator) {
   // On the very first visit the worker takes over after the data was already fetched; fetch once more so a copy is saved.
   // A request still on its way was sent before the worker took over and is not saved, so wait for it first.
@@ -1215,4 +1192,4 @@ if ('serviceWorker' in navigator) {
 render();
 loadData();
 openPending();
-if (list.hasToken()) list.sync().then(() => alerts.refresh());
+if (account.hasToken()) account.sync().then(() => alerts.refresh());
