@@ -126,7 +126,7 @@ for (const storm of [false, true]) {
           await page.evaluate((k) => { location.hash = k; }, tab);
           await page.waitForFunction((k) => document.querySelector('#tabs a.on')?.getAttribute('href') === '#' + k, tab);
           if (tab === 'roads') await page.waitForSelector('#map.leaflet-container .mk'); // the map is drawn after its library loads
-          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp'), await page.waitForSelector('.smod td.bl'); // the snowfall forecast is its own file
+          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp:not(:empty)'), await page.waitForSelector('.smod td.bl'); // the snowfall forecast is its own file
           const cards = await page.locator('#main .card').count();
           const text = await page.locator('#main').innerText();
           if (!cards) bad('no cards');
