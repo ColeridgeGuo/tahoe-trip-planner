@@ -657,6 +657,7 @@ function pastHtml() {
   return `<p class="pastsum"><b>${sum}</b></p><div class="past"><div class="pastrow days" aria-hidden="true">${days}</div><div class="pastrow bars" role="img" aria-label="${sum}">${bars}</div><div class="pastrow ticks" aria-hidden="true">${ticks}</div></div>
     <div class="legend"><span><i class="lg ok"></i>${t('mapNone')}</span><span><i class="lg caution"></i>R1 / R2</span><span><i class="lg nogo"></i>${t('mapClosed')}</span><span><i class="lg na"></i>${t('noData')}</span></div><p class="note">${t('pastNote')}</p>`;
 }
+const CAM_LOW_FT = 3000; // roadside cameras below this are folded away on the roads tab
 const rBadge = (lv, status) => `<span class="badge ${lv <= 0 ? (lv < 0 ? 'na' : 'ok') : lv >= 3 ? 'nogo' : 'caution'}">${lv === 4 ? 'CLOSED' : lv < 0 ? esc(status || '?') : 'R' + lv}</span>`;
 function viewRoads() {
   const d = dest();
@@ -695,8 +696,14 @@ function viewRoads() {
   const closDir = S.data.closures.filter(on).sort((a, b) => L.onMountain(r, b) - L.onMountain(r, a));
   const soon = closDir.filter((k) => !L.isRamp(k) && k.start < now + 48 * 36e5);
   const later = closDir.filter((k) => L.isRamp(k) || k.start >= now + 48 * 36e5);
+  // Shown at once: the mountain section, and a full closure wherever it is. Lane closures down in the valley
+  // (night roadwork around Sacramento, a dozen at a time) are folded away: there are ways round them and their
+  // delay is in the drive time.
+  const top = soon.filter((k) => L.onMountain(r, k) || L.isFull(k));
+  const valley = soon.filter((k) => !top.includes(k));
+  const more = (key, list) => (list.length ? `<details><summary>${t(key, { n: list.length })}</summary><ul class="rows">${list.map(clRow).join('')}</ul></details>` : '');
   const clos = closDir.length
-    ? `<ul class="rows">${soon.map(clRow).join('') || `<li class="muted">${t('closNone48')}</li>`}</ul>${later.length ? `<details><summary>${t('closMore', { n: later.length })}</summary><ul class="rows">${later.map(clRow).join('')}</ul></details>` : ''}`
+    ? `<ul class="rows">${top.map(clRow).join('') || `<li class="muted">${t(valley.length ? 'closNoneMtn' : 'closNone48')}</li>`}</ul>${more('closValley', valley)}${more('closMore', later)}`
     : `<p class="muted">${t('closNone')}</p>`;
 
   const incDir = L.incidentsFor(S.data, on);
@@ -705,7 +712,12 @@ function viewRoads() {
     : `<p class="muted">${t('incNoneShort')}</p>`;
 
   const bust = Math.floor(Date.now() / 3e5);
-  const cams = `<p class="note">${t('camHint')}</p><div class="cams">${S.data.cams.map((x, i) => `<button class="cam" data-act="cam" data-v="${i}"><img loading="lazy" alt="${esc(x.name)}" src="${esc(x.img)}?t=${bust}"><span>${esc(x.name)}<small>${x.elevFt ? fElev(x.elevFt / 3.28084) : ''}</small></span></button>`).join('')}</div>`;
+  // The cameras up where it snows are shown at once; the ones below CAM_LOW_FT (nine around Placerville on
+  // US-50) are folded away, unless that would leave none. Their pictures load when the list is opened.
+  const camBtn = (x) => `<button class="cam" data-act="cam" data-v="${S.data.cams.indexOf(x)}"><img loading="lazy" alt="${esc(x.name)}" src="${esc(x.img)}?t=${bust}"><span>${esc(x.name)}<small>${x.elevFt ? fElev(x.elevFt / 3.28084) : ''}</small></span></button>`;
+  const camHigh = S.data.cams.filter((x) => !(x.elevFt < CAM_LOW_FT));
+  const camLow = camHigh.length ? S.data.cams.filter((x) => x.elevFt < CAM_LOW_FT) : [];
+  const cams = `<p class="note">${t('camHint')}</p><div class="cams">${(camHigh.length ? camHigh : S.data.cams).map(camBtn).join('')}</div>${camLow.length ? `<details><summary>${t('camLow', { n: camLow.length, v: fElev(CAM_LOW_FT / 3.28084) })}</summary><div class="cams">${camLow.map(camBtn).join('')}</div></details>` : ''}`;
 
   // Places to eat, in the order this direction passes them, timed for the departure picked on the first tab.
   const stops = foodNow();

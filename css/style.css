@@ -78,6 +78,9 @@ select{background:var(--soft);border:0;border-radius:0.5625rem;padding:0.4375rem
 .dot.ok{background:var(--ok)}.dot.caution{background:var(--caution)}.dot.nogo{background:var(--nogo)}.dot.info{background:var(--line)}
 .ft{font-weight:600;display:flex;align-items:center}
 .ft .more{margin-left:auto;text-decoration:none;font-size:1.125rem;line-height:1;padding:0 0.25rem}
+/* a reason with a page behind it is one tap target, the whole row; links inside its text stay their own
+   (.fm is see-through to taps: its opacity puts it above the arrow's overlay) */
+.factors li{position:relative}.ft .more::after{content:'';position:absolute;inset:0}.factors li:has(.more) .fm{pointer-events:none}.fm a{pointer-events:auto}
 .fm{font-size:0.8438rem;color:var(--ink);opacity:.86;overflow-wrap:anywhere}
 .strip{display:grid;grid-template-columns:repeat(24,1fr);gap:2px}
 .strip button{border:0;background:none;padding:0;min-width:0}

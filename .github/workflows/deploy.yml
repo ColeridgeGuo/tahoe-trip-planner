@@ -31,8 +31,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.redeploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Fetch Caltrans, CHP, NWS and TomTom data
@@ -55,13 +55,13 @@ jobs:
       # Only reads the Pages settings, which nothing below uses. When GitHub's API dropped that one call (run on
       # 30 Nov 2026, "other side closed") the whole run failed after the data was fetched: nothing was published
       # and the TomTom requests went uncounted. A failure here is not a reason to stop.
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         continue-on-error: true
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         continue-on-error: true
       # Now and then the deploy step cannot see the artifact uploaded a second before it ("No artifacts named
       # github-pages were found", run 269 on 20 Nov 2026). The data was fetched and any alerts were sent, but
@@ -72,4 +72,4 @@ jobs:
         run: sleep 20
       - id: redeploy
         if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
