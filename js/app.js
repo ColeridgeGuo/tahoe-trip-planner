@@ -770,6 +770,7 @@ function loadSnow() {
 // A depth as a bare number in the reader's unit, for tight places; the unit is said once beside the chart.
 const fSnowN = (mm) => { const v = S.lu === 'imp' ? mm / 25.4 : mm / 10; return v < 0.05 ? '0' : v >= 10 ? String(Math.round(v)) : v.toFixed(1); };
 const snowWd = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' });
+const SNOW_MODEL_DAYS = 5; // days in the model-by-model table
 const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
 function snowCards(d) {
   loadSnow();
@@ -834,12 +835,13 @@ function snowCards(d) {
       <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span>${view ? `<span class="sp">${chance || ''}</span>` : ''}</div>`;
   }).join('')}</div>
   <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span></div>`;
-  // every model beside the blend, day by day
+  // every model beside the blend, day by day, for the first days only: further out the models differ too much
+  // for a day-by-day comparison to say anything, and the chart above already shows the spread
   const cols = SN.SNOW_MODELS.filter((m) => r.models[m.id]);
   const mcell = (v) => (v == null ? '<td></td>' : `<td class="${v >= SN.SNOW_BIG ? 'big' : v < 2.5 ? 'nil' : ''}">${v < 2.5 ? '·' : fSnowN(v)}</td>`);
-  const models = `<div class="tablewrap"><table class="smod"><thead><tr><th></th><th class="bl">${t('snowBlend')}</th>${cols.map((m) => `<th>${m.name}</th>`).join('')}</tr></thead><tbody>${r.days.map((y, k) => {
+  const models = `<div class="tablewrap"><table class="smod"><thead><tr><th></th><th class="bl">${t('snowBlend')}</th>${cols.map((m) => `<th>${m.name}</th>`).join('')}</tr></thead><tbody>${r.days.slice(0, SNOW_MODEL_DAYS).map((y, k) => {
     const ms = dayMs(y.day);
-    return `<tr class="${k === 5 || k === 10 ? 'cut' : ''}"><th>${k === 0 ? t('today') : `${narrow.format(ms)} ${dom.format(ms).replace(/\D/g, '')}`}</th>${mcell(y.snow[li]).replace('<td class="', '<td class="bl ').replace('<td>', '<td class="bl">')}${cols.map((m) => mcell(r.models[m.id][k]?.[li])).join('')}</tr>`;
+    return `<tr><th>${k === 0 ? t('today') : `${narrow.format(ms)} ${dom.format(ms).replace(/\D/g, '')}`}</th>${mcell(y.snow[li]).replace('<td class="', '<td class="bl ').replace('<td>', '<td class="bl">')}${cols.map((m) => mcell(r.models[m.id][k]?.[li])).join('')}</tr>`;
   }).join('')}</tbody></table></div>
   <p class="note">${t('snowModelsNote', { lv: lvName, v: fElev(r.levels[li].elevM), unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
