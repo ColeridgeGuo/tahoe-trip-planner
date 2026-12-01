@@ -239,3 +239,7 @@ test/                   node --test 测试
 - 行程最后一段用到第二条公路时，把它写在 `route.also` 里并给出自己的方向（Northstar 的 CA-267）；链条管制、封路和事故会在两条路上都检查。`route.lonMax` 用来排除转出点之后的记录。
 - 沿路吃饭的店（`js/food.js`）用 `highway` 挂到路线上；几个雪场都路过的店写成列表（Davis 是 `['US-50', 'I-80']`）。每个雪场的“路况”页只显示自己路线上的店。
 - 每加一个目的地都会增加 TomTom 请求：要重算 `scripts/lib.mjs` 里的预算（有一条测试检查它不超过额度）。
+
+## 许可证
+
+代码按 [MIT 许可证](LICENSE) 发布。随附的库沿用各自的许可证：Leaflet（BSD 2-Clause，`js/vendor/LICENSE`）和 hls.js（Apache 2.0，`js/vendor/LICENSE-hls.txt`）。页面上显示的数据归[数据来源](#数据来源)里列出的各方所有，按它们各自的条款使用，不在 MIT 许可证范围内。

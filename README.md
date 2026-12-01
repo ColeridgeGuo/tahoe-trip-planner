@@ -239,3 +239,7 @@ Append an entry to `DESTINATIONS` in `js/config.js` (route points, highways, res
 - A trip that uses a second highway at the end lists it under `route.also` with its own directions (CA-267 for Northstar); chain control, closures and incidents are then checked on both. `route.lonMax` cuts off what lies past the turn-off.
 - Places to eat (`js/food.js`) are tied to a route by `highway`; a place on the way to more than one resort lists them all (`['US-50', 'I-80']` for Davis). Each resort's Roads tab shows only the places on its own route.
 - Every new destination adds TomTom requests: redo the budget in `scripts/lib.mjs` (a test checks it stays under the quota).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The bundled libraries keep their own licenses: Leaflet (BSD 2-Clause, `js/vendor/LICENSE`) and hls.js (Apache 2.0, `js/vendor/LICENSE-hls.txt`). The data shown on the page belongs to the sources listed under [Data sources](#data-sources) and is used under their terms; the MIT License does not cover it.
