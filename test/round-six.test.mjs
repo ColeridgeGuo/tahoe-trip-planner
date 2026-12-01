@@ -125,51 +125,6 @@ describe('ice without snow', () => {
   });
 });
 
-describe('leaving in time for the lifts', () => {
-  const ix = L.index(makeData());
-  const tomorrow = L.dayKey(NOW + 24 * H);
-  const nine = ix.hours.find((x) => x.day === tomorrow && x.h === 9).ms;
-  test('the fixed drive time and the time to park, down to five minutes', () => {
-    const x = L.leaveBy(makeData(), dest, ix, tomorrow, NOW, AWD);
-    assert.equal(x.ms, nine - 30 * 6e4 - route.driveHours * H); // 3 h 45 + 30 min before 9:00 = 4:45
-    assert.equal(x.src, 'fixed');
-    assert.equal(x.gone, false);
-    assert.equal(x.snowMin, 0);
-  });
-  test('uses the drive time forecast for that departure', () => {
-    const pts = Array.from({ length: 48 }, (_, i) => ({ ms: T0 + i * H, sec: 4.5 * 3600, noTrafficSec: 13000 }));
-    const data = makeData({ drive: { at: NOW, out: { sec: 13500 }, back: { sec: 13500 }, hourly: { out: pts, back: pts }, long: { out: [], back: [] } } });
-    const x = L.leaveBy(data, dest, ix, tomorrow, NOW, AWD);
-    assert.equal(x.ms, nine - 30 * 6e4 - 4.5 * H);
-    assert.equal(x.src, 'forecast');
-  });
-  test('snow on the way leaves earlier by the longer end of the estimate', () => {
-    const data = makeData();
-    for (let i = 24; i < 40; i++) data.weather.pass.snow[i] = 6;
-    const x = L.leaveBy(data, dest, ix, tomorrow, NOW, AWD);
-    assert.equal(x.snowMin, L.TH.snowDelay.light[1]);
-    assert.equal(x.ms, nine - 30 * 6e4 - route.driveHours * H - x.snowMin * 6e4);
-  });
-  test('snow met only by the earlier departure: the time returned still arrives in time', () => {
-    const data = makeData();
-    data.weather.kyburz.snow[hourIdx(nine)] = 6; // 6 mm/h at Kyburz at 9:00
-    const x = L.leaveBy(data, dest, ix, tomorrow, NOW, AWD);
-    const fc = L.forecastFactors(data, dest, x.ms, 'out', route.driveHours, NOW, null, AWD);
-    assert.equal(x.snowMin, fc.delay?.[1] ?? 0); // what is reported is what that departure meets
-    assert.ok(x.ms + route.driveHours * H + x.snowMin * 6e4 <= nine - 30 * 6e4);
-  });
-  test('too late for today, and a morning the forecast does not cover', () => {
-    assert.equal(L.leaveBy(makeData(), dest, ix, L.dayKey(NOW), NOW + 2 * H, AWD).gone, true);
-    assert.equal(L.leaveBy(makeData(), dest, ix, '2027-01-01', NOW, AWD), null);
-  });
-  test('the week overview carries it on the way out only, and not once it has gone by', () => {
-    const out = L.weekOverview(makeData(), dest, ix, 'out', NOW + 2 * H, 5, 21, AWD).rows;
-    assert.equal(out[0].open, null); // today: 4:45 has passed
-    assert.equal(out[1].open.ms, nine - 30 * 6e4 - route.driveHours * H);
-    assert.ok(L.weekOverview(makeData(), dest, ix, 'back', NOW, 5, 21, AWD).rows.every((r) => r.open == null));
-  });
-});
-
 describe('rain on the mountain', () => {
   const day = L.dayKey(NOW + 24 * H);
   const hrs = (data) => L.index(data).hours.filter((h) => h.day === day && h.h >= 10 && h.h <= 13).map((h) => h.i);

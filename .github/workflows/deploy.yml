@@ -52,7 +52,11 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html sw.js manifest.webmanifest icon.svg icon-*.png css js data _site/
+      # Only reads the Pages settings, which nothing below uses. When GitHub's API dropped that one call (run on
+      # 30 Nov 2026, "other side closed") the whole run failed after the data was fetched: nothing was published
+      # and the TomTom requests went uncounted. A failure here is not a reason to stop.
       - uses: actions/configure-pages@v5
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

@@ -83,7 +83,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 | Notifications | Web Push, sent from the workflow by `scripts/notify.mjs` |
 | Data | Node 22 scripts with no dependencies, run in GitHub Actions |
 | Hosting | GitHub Pages |
-| Tests | `node --test`, 385 tests |
+| Tests | `node --test`, 375 tests |
 
 ## Data sources
 

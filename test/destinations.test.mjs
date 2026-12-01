@@ -124,7 +124,7 @@ describe('destinations', () => {
         for (const dir of ['out', 'back']) {
           const wk = L.weekOverview(data, d, L.index(data), dir, NOW);
           assert.equal(wk.rows.length, 7);
-          assert.ok(wk.rows.every((row) => row.best?.drive), dir);
+          assert.ok(wk.rows.every((row) => row.cells.some((c) => c.drive)), dir);
           assert.equal(wk.lo, r.driveHours * 3600);
           assert.equal(wk.hi, (r.driveHours + 1) * 3600);
         }

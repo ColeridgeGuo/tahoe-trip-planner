@@ -83,7 +83,7 @@
 | 通知 | Web Push，由工作流里的 `scripts/notify.mjs` 发送 |
 | 数据 | 无依赖的 Node 22 脚本，在 GitHub Actions 里运行 |
 | 托管 | GitHub Pages |
-| 测试 | `node --test`，385 个测试 |
+| 测试 | `node --test`，375 个测试 |
 
 ## 数据来源
 

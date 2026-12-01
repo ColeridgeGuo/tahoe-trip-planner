@@ -100,8 +100,6 @@ const dtf = (kind, opts) => {
   return fmts.get(k);
 };
 const fTime = (ms) => dtf('time', { hour: 'numeric', minute: '2-digit', hour12: S.lang !== 'zh' }).format(ms);
-// Hours and minutes without am / pm, for tight places (the week chart's labels).
-const fClock = (ms) => dtf('clock', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(ms);
 const fHour = (h) => (S.lang === 'zh' ? `${h}时` : `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`);
 const fDayMs = (ms) => dtf('day', { weekday: 'short', month: 'numeric', day: 'numeric' }).format(ms);
 const dayMs = (day) => Date.parse(day + 'T12:00:00-08:00');
@@ -574,7 +572,7 @@ function weekHtml() {
   const town = d.route.points.find((p) => p.id === d.route.townPoint);
   const head = `<div class="wkrow wkhead" aria-hidden="true"><span></span><div class="wkbars">${Array.from({ length: 24 }, (_, h) => `<span>${h % 3 === 0 ? fHour(h) : ''}</span>`).join('')}</div></div>`;
   const block = (dir) => {
-    const wk = L.weekOverview(S.data, d, S.ix, dir, now, 5, 21, S.vehicle);
+    const wk = L.weekOverview(S.data, d, S.ix, dir, now, S.vehicle);
     const span = wk.hi - wk.lo;
     const ends = dir === 'out' ? [d.route.points[0], town] : [town, d.route.points[0]];
     const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b></div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
@@ -1111,7 +1109,7 @@ document.addEventListener('click', (e) => {
     }
     case 'alertOff': S.alertErr = false; alerts.clear(S.destId, S.direction).catch(() => { S.alertErr = true; }).finally(render); return;
     case 'alertTest': alerts.test(t('al.testTitle'), t('al.testBody')).catch(() => openSettings()); return;
-    case 'alertCopy': navigator.clipboard?.writeText($('#gistId').value).then(() => { b.textContent = t('al.copied'); }); $('#gistId').select(); return;
+    case 'alertCopy': $('#gistId').select(); copyText($('#gistId').value).then(() => { b.textContent = t('al.copied'); }, () => {}); return;
     default: return;
   }
   render();
