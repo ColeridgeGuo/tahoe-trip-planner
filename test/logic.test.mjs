@@ -651,22 +651,6 @@ describe('when the drive reaches each point', () => {
   });
 });
 
-describe('best time to leave', () => {
-  const strip = (levels, from = 0) => levels.map((level, k) => ({ h: from + k, level, past: false }));
-  test('the longest clear run within the day', () => {
-    assert.deepEqual(L.bestWindow(strip(['ok', 'ok', 'caution', 'ok', 'ok', 'ok', 'nogo', 'ok'], 5)), { from: 8, to: 10 });
-  });
-  test('night hours and hours already past are left out', () => {
-    assert.deepEqual(L.bestWindow(strip(new Array(24).fill('ok'))), { from: 5, to: 21 });
-    const s = strip(new Array(24).fill('ok'));
-    for (const x of s) x.past = x.h < 9;
-    assert.deepEqual(L.bestWindow(s), { from: 9, to: 21 });
-  });
-  test('no clear hour: none', () => {
-    assert.equal(L.bestWindow(strip(new Array(24).fill('caution'))), null);
-  });
-});
-
 describe('time zone', () => {
   test('days and hours are Pacific, across the clock change', () => {
     assert.equal(L.dayKey(T0), '2026-01-13');
@@ -700,13 +684,6 @@ describe('the latest clear departure for the drive home', () => {
     const d = makeData();
     for (let i = 0; i < 9; i++) d.weather.pass.snow[i] = 5; // snow until mid-morning, clear afterwards
     assert.equal(L.lastClear(strip(d)), null);
-  });
-  test('the week overview carries it per day', () => {
-    const d = snowFrom(16);
-    const wk = L.weekOverview(d, dest, L.index(d), 'back', NOW, 5, 21, AWD);
-    assert.equal(wk.rows[0].last.h, 14);
-    assert.equal(wk.rows[1].last, null); // snowing all of the next day
-    assert.equal(wk.rows[3].last, null); // clear
   });
 });
 

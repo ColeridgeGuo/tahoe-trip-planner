@@ -100,8 +100,6 @@ const dtf = (kind, opts) => {
   return fmts.get(k);
 };
 const fTime = (ms) => dtf('time', { hour: 'numeric', minute: '2-digit', hour12: S.lang !== 'zh' }).format(ms);
-// Hours and minutes without am / pm, for tight places (the week chart's labels).
-const fClock = (ms) => dtf('clock', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(ms);
 const fHour = (h) => (S.lang === 'zh' ? `${h}时` : `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`);
 const fDayMs = (ms) => dtf('day', { weekday: 'short', month: 'numeric', day: 'numeric' }).format(ms);
 const dayMs = (day) => Date.parse(day + 'T12:00:00-08:00');
@@ -574,7 +572,7 @@ function weekHtml() {
   const town = d.route.points.find((p) => p.id === d.route.townPoint);
   const head = `<div class="wkrow wkhead" aria-hidden="true"><span></span><div class="wkbars">${Array.from({ length: 24 }, (_, h) => `<span>${h % 3 === 0 ? fHour(h) : ''}</span>`).join('')}</div></div>`;
   const block = (dir) => {
-    const wk = L.weekOverview(S.data, d, S.ix, dir, now, 5, 21, S.vehicle);
+    const wk = L.weekOverview(S.data, d, S.ix, dir, now, S.vehicle);
     const span = wk.hi - wk.lo;
     const ends = dir === 'out' ? [d.route.points[0], town] : [town, d.route.points[0]];
     const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b></div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
@@ -659,6 +657,7 @@ function pastHtml() {
   return `<p class="pastsum"><b>${sum}</b></p><div class="past"><div class="pastrow days" aria-hidden="true">${days}</div><div class="pastrow bars" role="img" aria-label="${sum}">${bars}</div><div class="pastrow ticks" aria-hidden="true">${ticks}</div></div>
     <div class="legend"><span><i class="lg ok"></i>${t('mapNone')}</span><span><i class="lg caution"></i>R1 / R2</span><span><i class="lg nogo"></i>${t('mapClosed')}</span><span><i class="lg na"></i>${t('noData')}</span></div><p class="note">${t('pastNote')}</p>`;
 }
+const CAM_LOW_FT = 3000; // roadside cameras below this are folded away on the roads tab
 const rBadge = (lv, status) => `<span class="badge ${lv <= 0 ? (lv < 0 ? 'na' : 'ok') : lv >= 3 ? 'nogo' : 'caution'}">${lv === 4 ? 'CLOSED' : lv < 0 ? esc(status || '?') : 'R' + lv}</span>`;
 function viewRoads() {
   const d = dest();
@@ -697,8 +696,14 @@ function viewRoads() {
   const closDir = S.data.closures.filter(on).sort((a, b) => L.onMountain(r, b) - L.onMountain(r, a));
   const soon = closDir.filter((k) => !L.isRamp(k) && k.start < now + 48 * 36e5);
   const later = closDir.filter((k) => L.isRamp(k) || k.start >= now + 48 * 36e5);
+  // Shown at once: the mountain section, and a full closure wherever it is. Lane closures down in the valley
+  // (night roadwork around Sacramento, a dozen at a time) are folded away: there are ways round them and their
+  // delay is in the drive time.
+  const top = soon.filter((k) => L.onMountain(r, k) || L.isFull(k));
+  const valley = soon.filter((k) => !top.includes(k));
+  const more = (key, list) => (list.length ? `<details><summary>${t(key, { n: list.length })}</summary><ul class="rows">${list.map(clRow).join('')}</ul></details>` : '');
   const clos = closDir.length
-    ? `<ul class="rows">${soon.map(clRow).join('') || `<li class="muted">${t('closNone48')}</li>`}</ul>${later.length ? `<details><summary>${t('closMore', { n: later.length })}</summary><ul class="rows">${later.map(clRow).join('')}</ul></details>` : ''}`
+    ? `<ul class="rows">${top.map(clRow).join('') || `<li class="muted">${t(valley.length ? 'closNoneMtn' : 'closNone48')}</li>`}</ul>${more('closValley', valley)}${more('closMore', later)}`
     : `<p class="muted">${t('closNone')}</p>`;
 
   const incDir = L.incidentsFor(S.data, on);
@@ -707,7 +712,12 @@ function viewRoads() {
     : `<p class="muted">${t('incNoneShort')}</p>`;
 
   const bust = Math.floor(Date.now() / 3e5);
-  const cams = `<p class="note">${t('camHint')}</p><div class="cams">${S.data.cams.map((x, i) => `<button class="cam" data-act="cam" data-v="${i}"><img loading="lazy" alt="${esc(x.name)}" src="${esc(x.img)}?t=${bust}"><span>${esc(x.name)}<small>${x.elevFt ? fElev(x.elevFt / 3.28084) : ''}</small></span></button>`).join('')}</div>`;
+  // The cameras up where it snows are shown at once; the ones below CAM_LOW_FT (nine around Placerville on
+  // US-50) are folded away, unless that would leave none. Their pictures load when the list is opened.
+  const camBtn = (x) => `<button class="cam" data-act="cam" data-v="${S.data.cams.indexOf(x)}"><img loading="lazy" alt="${esc(x.name)}" src="${esc(x.img)}?t=${bust}"><span>${esc(x.name)}<small>${x.elevFt ? fElev(x.elevFt / 3.28084) : ''}</small></span></button>`;
+  const camHigh = S.data.cams.filter((x) => !(x.elevFt < CAM_LOW_FT));
+  const camLow = camHigh.length ? S.data.cams.filter((x) => x.elevFt < CAM_LOW_FT) : [];
+  const cams = `<p class="note">${t('camHint')}</p><div class="cams">${(camHigh.length ? camHigh : S.data.cams).map(camBtn).join('')}</div>${camLow.length ? `<details><summary>${t('camLow', { n: camLow.length, v: fElev(CAM_LOW_FT / 3.28084) })}</summary><div class="cams">${camLow.map(camBtn).join('')}</div></details>` : ''}`;
 
   // Places to eat, in the order this direction passes them, timed for the departure picked on the first tab.
   const stops = foodNow();
@@ -760,6 +770,7 @@ function loadSnow() {
 // A depth as a bare number in the reader's unit, for tight places; the unit is said once beside the chart.
 const fSnowN = (mm) => { const v = S.lu === 'imp' ? mm / 25.4 : mm / 10; return v < 0.05 ? '0' : v >= 10 ? String(Math.round(v)) : v.toFixed(1); };
 const snowWd = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' });
+const SNOW_MODEL_DAYS = 5; // days in the model-by-model table
 const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
 function snowCards(d) {
   loadSnow();
@@ -824,12 +835,13 @@ function snowCards(d) {
       <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span>${view ? `<span class="sp">${chance || ''}</span>` : ''}</div>`;
   }).join('')}</div>
   <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span></div>`;
-  // every model beside the blend, day by day
+  // every model beside the blend, day by day, for the first days only: further out the models differ too much
+  // for a day-by-day comparison to say anything, and the chart above already shows the spread
   const cols = SN.SNOW_MODELS.filter((m) => r.models[m.id]);
   const mcell = (v) => (v == null ? '<td></td>' : `<td class="${v >= SN.SNOW_BIG ? 'big' : v < 2.5 ? 'nil' : ''}">${v < 2.5 ? '·' : fSnowN(v)}</td>`);
-  const models = `<div class="tablewrap"><table class="smod"><thead><tr><th></th><th class="bl">${t('snowBlend')}</th>${cols.map((m) => `<th>${m.name}</th>`).join('')}</tr></thead><tbody>${r.days.map((y, k) => {
+  const models = `<div class="tablewrap"><table class="smod"><thead><tr><th></th><th class="bl">${t('snowBlend')}</th>${cols.map((m) => `<th>${m.name}</th>`).join('')}</tr></thead><tbody>${r.days.slice(0, SNOW_MODEL_DAYS).map((y, k) => {
     const ms = dayMs(y.day);
-    return `<tr class="${k === 5 || k === 10 ? 'cut' : ''}"><th>${k === 0 ? t('today') : `${narrow.format(ms)} ${dom.format(ms).replace(/\D/g, '')}`}</th>${mcell(y.snow[li]).replace('<td class="', '<td class="bl ').replace('<td>', '<td class="bl">')}${cols.map((m) => mcell(r.models[m.id][k]?.[li])).join('')}</tr>`;
+    return `<tr><th>${k === 0 ? t('today') : `${narrow.format(ms)} ${dom.format(ms).replace(/\D/g, '')}`}</th>${mcell(y.snow[li]).replace('<td class="', '<td class="bl ').replace('<td>', '<td class="bl">')}${cols.map((m) => mcell(r.models[m.id][k]?.[li])).join('')}</tr>`;
   }).join('')}</tbody></table></div>
   <p class="note">${t('snowModelsNote', { lv: lvName, v: fElev(r.levels[li].elevM), unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
@@ -1111,7 +1123,7 @@ document.addEventListener('click', (e) => {
     }
     case 'alertOff': S.alertErr = false; alerts.clear(S.destId, S.direction).catch(() => { S.alertErr = true; }).finally(render); return;
     case 'alertTest': alerts.test(t('al.testTitle'), t('al.testBody')).catch(() => openSettings()); return;
-    case 'alertCopy': navigator.clipboard?.writeText($('#gistId').value).then(() => { b.textContent = t('al.copied'); }); $('#gistId').select(); return;
+    case 'alertCopy': $('#gistId').select(); copyText($('#gistId').value).then(() => { b.textContent = t('al.copied'); }, () => {}); return;
     default: return;
   }
   render();

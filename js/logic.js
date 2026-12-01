@@ -47,9 +47,6 @@ export const TH = {
   iceMelt: 2,
   iceSnow: 25,
 };
-// Lifts open at 9 (8:30 on some weekends); to be on the first chair, be in the car park this long before.
-export const LIFT_OPEN = { h: 9, bufferMin: 30 };
-
 export function index(data) {
   const hours = [];
   for (let i = 0; i < data.hours; i++) {
@@ -515,22 +512,8 @@ export function departureStrip(data, dest, ix, day, direction, nowMs = Date.now(
       return { ...h, past: h.ms + 36e5 <= nowMs, level: fc.level, heavy: fc.heavy, drive: dt.src === 'fixed' ? null : dt };
     });
 }
-export function bestWindow(strip, from = 5, to = 21) {
-  const ok = strip.filter((s) => !s.past && s.h >= from && s.h <= to);
-  let best = null;
-  let run = [];
-  const flush = () => { if (run.length && (!best || run.length > best.length)) best = run; run = []; };
-  for (const s of ok) {
-    if (s.level === 'ok' && (!run.length || s.h === run[run.length - 1].h + 1)) run.push(s);
-    else { flush(); if (s.level === 'ok') run.push(s); }
-  }
-  flush();
-  return best ? { from: best[0].h, to: best[best.length - 1].h } : null;
-}
-
 // The latest departure of the day that the forecast still calls clear, when leaving later than that is
-// worse: the deadline for the drive home before a storm arrives. `cells` is departureStrip() for one day (or a
-// week-overview row). Returns { h, ms }, or null when there is no such deadline: the forecast stays clear to
+// worse: the deadline for the drive home before a storm arrives. `cells` is departureStrip() for one day. Returns { h, ms }, or null when there is no such deadline: the forecast stays clear to
 // the end of the day, or no departure between `from` and `to` is clear at all (`none: true` tells that apart).
 export function lastClear(cells, from = 5, to = 21) {
   const ahead = cells.filter((s) => !s.past && !s.none);
@@ -539,52 +522,20 @@ export function lastClear(cells, from = 5, to = 21) {
   return ahead.some((s) => s.h > last.h && s.level !== 'ok') ? { h: last.h, ms: last.ms } : null;
 }
 
-// On the way out: the latest departure that still gets you there for the lifts opening on `day` (LIFT_OPEN),
-// with the drive time TomTom expects for leaving then, plus the longer end of the snow estimate when snow is
-// forecast on the way. { ms, target (when to be there), snowMin, src (as driveTime), gone (already too late) },
-// or null when that morning is not in the forecast.
-export function leaveBy(data, dest, ix, day, nowMs = Date.now(), vehicle = null) {
-  const open = ix.hours.find((x) => x.day === day && x.h === LIFT_OPEN.h);
-  if (!open) return null;
-  const target = open.ms - LIFT_OPEN.bufferMin * 6e4;
-  // What leaving at `at` costs: the drive time then, plus the snow allowance if that drive meets snow.
-  const cost = (at) => {
-    const dt = driveTime(data, dest, at, 'out', nowMs);
-    const snowMin = forecastFactors(data, dest, at, 'out', dt.hours, nowMs, dt.stops, vehicle).delay?.[1] ?? 0;
-    return { dt, snowMin, arrive: at + dt.hours * 36e5 + snowMin * 6e4 };
-  };
-  // A first guess from the drive time alone, down to five minutes; then earlier, five minutes at a time, until
-  // the departure itself arrives in time. Leaving earlier can run into snow that a later departure misses (and
-  // the other way round), so the answer is checked as it stands rather than taken from a guess that settles.
-  let ms = target - dest.route.driveHours * 36e5;
-  for (let k = 0; k < 3; k++) ms = target - driveTime(data, dest, ms, 'out', nowMs).hours * 36e5;
-  ms = Math.floor(ms / 3e5) * 3e5;
-  let c = cost(ms);
-  for (let k = 0; k < 48 && c.arrive > target; k++) { ms -= 3e5; c = cost(ms); }
-  const { dt, snowMin } = c;
-  return { ms, target, snowMin, src: dt.src, gone: ms < nowMs };
-}
-
-// One row per day for the week overview: 24 hourly departures each (level + drive time), the fastest
-// low-risk departure of the day within the usual waking window, the latest clear departure where later is
-// worse (lastClear), and the range of drive times shown.
-export function weekOverview(data, dest, ix, direction, nowMs = Date.now(), from = 5, to = 21, vehicle = null) {
+// One row per day for the week overview: 24 hourly departures each (level + drive time), and the range of
+// drive times shown.
+export function weekOverview(data, dest, ix, direction, nowMs = Date.now(), vehicle = null) {
   let lo = Infinity;
   let hi = -Infinity;
   const rows = ix.days.map((day) => {
     const byH = new Map(departureStrip(data, dest, ix, day, direction, nowMs, vehicle).map((s) => [s.h, s]));
     const cells = Array.from({ length: 24 }, (_, h) => byH.get(h) || { h, day, none: true });
-    let best = null;
     for (const c of cells) {
       if (c.none || c.past || !c.drive) continue;
       lo = Math.min(lo, c.drive.sec);
       hi = Math.max(hi, c.drive.sec);
-      if (c.h < from || c.h > to) continue;
-      if (!best || LV[c.level] < LV[best.level] || (LV[c.level] === LV[best.level] && c.drive.sec < best.drive.sec)) best = c;
     }
-    const last = lastClear(cells, from, to);
-    const open = direction === 'out' ? leaveBy(data, dest, ix, day, nowMs, vehicle) : null;
-    return { day, cells, best, last: last?.none ? null : last, open: open && !open.gone ? open : null };
+    return { day, cells };
   }).filter((r) => r.cells.some((c) => !c.none && !c.past));
   return { rows, lo: lo === Infinity ? null : lo, hi: hi === -Infinity ? null : hi };
 }
