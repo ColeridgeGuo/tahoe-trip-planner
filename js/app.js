@@ -7,6 +7,7 @@ import { FOOD } from './food.js';
 import * as L from './logic.js';
 import { shareQuery, parseShare, sharedDepart } from './share.js';
 import * as SN from './snow.js';
+import { seasonStats } from './season.js';
 
 const TZ = 'America/Los_Angeles';
 const $ = (s) => document.querySelector(s);
@@ -27,6 +28,7 @@ const S = {
   depart: 'now', // or { day, h }
   tab: (location.hash || '#verdict').slice(1),
   snowDay: null, // the day the snowfall forecast shows in detail (a day key); null: none open
+  obsSt: 0, // which station the season record shows
   snowLevel: 0, // which elevation the snowfall forecast shows: 0 top, 1 middle, 2 base
   data: null,
   ix: null,
@@ -765,6 +767,45 @@ function loadSnow() {
 const fSnowN = (mm) => { const v = S.lu === 'imp' ? mm / 25.4 : mm / 10; return v < 0.05 ? '0' : v >= 10 ? String(Math.round(v)) : v.toFixed(1); };
 const snowWd = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' });
 const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
+// The season so far at the stations (data/season.json, written by the fetch script a few times a day): read
+// when the resort tab first needs it and again when it is half a day old. Missing or unreadable, the card
+// simply goes without it.
+const SEASON = { data: null, at: 0, loading: null };
+function loadSeason() {
+  if (SEASON.loading || Date.now() - SEASON.at < 30 * 6e4) return;
+  SEASON.loading = fetch(`data/season.json?ts=${Math.floor(Date.now() / 36e5)}`, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null) // no network, or a body that does not read: try again later
+    .then((j) => { const had = SEASON.data; SEASON.data = j?.stations ? j : SEASON.data; SEASON.at = Date.now(); SEASON.loading = null; if (SEASON.data !== had && S.tab === 'resort' && S.data) softRender(); });
+}
+// One station's record under the readings: how much the depth rose over the last days and the season, the
+// snowpack against past years, the last seven days as bars and the depth since October as a line.
+function seasonHtml(d) {
+  loadSeason();
+  const list = (d.resort.snotel || []).filter((x) => SEASON.data?.stations?.[x.id]);
+  if (!list.length) return '';
+  const cfg = list[Math.min(S.obsSt, list.length - 1)];
+  const st = SEASON.data.stations[cfg.id];
+  const x = seasonStats(st);
+  if (!x) return '';
+  const chips = list.length > 1 ? `<div class="chips">${list.map((c, k) => `<button data-act="obsSt" data-v="${k}" class="${c === cfg ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div>` : '';
+  const tiles = `<div class="ssum seas">${[[t('seas3'), fSnow(x.new3)], [t('seas7'), fSnow(x.new7)], [t('seasTotal'), fSnow(x.total)], [t('seasPct'), x.pct == null ? '–' : `${Math.round(x.pct * 100)}%`]].map(([a, b]) => `<div><small>${a}</small><b>${b}</b></div>`).join('')}</div>`;
+  const top = Math.max(50, ...x.rises.map((r) => r.mm || 0));
+  const narrow = dtf('narrow', { weekday: 'narrow' });
+  const dom = dtf('dom', { day: 'numeric' });
+  const bars = `<div class="sbars seab">${x.rises.map((r) => `<div class="sb" title="${fDayFull(r.day)}: ${r.mm == null ? '–' : fSnow(r.mm)}"><span class="sv">${r.mm >= 2.5 ? fSnowN(r.mm) : ''}</span><div class="sbar">${r.mm == null ? '' : `<i style="height:${Math.round((r.mm / top) * 100)}%"></i>`}</div><span class="sd">${narrow.format(dayMs(r.day))}</span><span class="sdd">${dom.format(dayMs(r.day)).replace(/\D/g, '')}</span></div>`).join('')}</div>`;
+  // the depth since 1 October: one point a day, gaps bridged, a tick at each month
+  const n = st.depth.length;
+  const hi = Math.max(250, ...st.depth.map((v) => v || 0));
+  const [W, H] = [300, 64];
+  let lastV = 0;
+  const pts = st.depth.map((v, i) => { if (v != null) lastV = v; return `${((i / Math.max(1, n - 1)) * W).toFixed(1)},${(H - (lastV / hi) * H).toFixed(1)}`; });
+  const months = [];
+  for (let i = 0; i < n; i++) { const dt = new Date(Date.parse(st.d0) + i * 864e5); if (dt.getUTCDate() === 1) months.push([i, dt.getUTCMonth() + 1]); }
+  const line = `<div class="seal"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${t('seasLine')}"><polygon points="0,${H} ${pts.join(' ')} ${W},${H}"/><polyline points="${pts.join(' ')}"/></svg><span class="max">${fSnow(hi)}</span>
+    <div class="mo">${months.map(([i, m]) => `<span style="left:${((i / Math.max(1, n - 1)) * 100).toFixed(1)}%"${i > n * 0.9 ? ' class="end"' : ''}>${S.lang === 'zh' ? `${m}月` : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]}</span>`).join('')}</div></div>`;
+  return `<div class="seasn"><h3 class="sub">${t('seasTitle')}</h3>${chips}${tiles}<h3 class="sub">${t('seasBars', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</h3>${bars}<h3 class="sub">${t('seasLine')}</h3>${line}<details class="snote"><summary>${t('seasHow', { when: fDayFull(x.day) })}</summary><p class="note">${t('seasNote', { swe: x.swe == null ? '–' : fRain(x.swe), med: x.med == null ? '–' : fRain(x.med) })}</p></details></div>`;
+}
 // One day of the snowfall forecast in detail, a card of its own under the chart: the day in three parts, the day's figures,
 // the powder score and, inside the first week, hour by hour. A file from before the parts were kept
 // (`y.parts` missing) shows nothing.
@@ -922,7 +963,7 @@ function viewResort() {
   const obs = snAt ? `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('obsStation')}</th><th>${t('obsDepth')}</th><th>${t('obs24')}</th><th>${t('obs48')}</th><th>${t('obsWater')}</th><th>${t('temp')}</th></tr></thead><tbody>${sn.filter((x) => x.at && cfg(x.id)).map((x) => `<tr>
     <th>${esc(cfg(x.id).name)}<small>${esc(nm(cfg(x.id).where))} · ${fElev(cfg(x.id).elevFt / 3.28084)}</small></th><td>${fSnow(x.depth)}</td><td>${fDelta(x.d24)}</td><td>${fDelta(x.d48)}</td><td>${x.water24 == null ? '–' : fRain(Math.max(0, x.water24))}</td><td>${fT0(x.temp)}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('obsNote', { when: fWhen(snAt) })}</p>` : `<p class="muted">${t('obsNone')}</p>`;
   const stObs = S.data.status.snotel;
-  const obsCard = (d.resort.snotel || []).length ? card('obs', `${t('obsTitle')} · SNOTEL`, obs, stObs?.ok === false ? `<span class="tag bad">${stObs.dataAt ? t('srcStaleTag', { v: fAgo(stObs.dataAt) }) : t('loadFail')}</span>` : '') : '';
+  const obsCard = (d.resort.snotel || []).length ? card('obs', `${t('obsTitle')} · SNOTEL`, obs + (folded.has('obs') ? '' : seasonHtml(d)), stObs?.ok === false ? `<span class="tag bad">${stObs.dataAt ? t('srcStaleTag', { v: fAgo(stObs.dataAt) }) : t('loadFail')}</span>` : '') : '';
   // Everything about the mountain: the forecast (a day opens with its snow, wind, wind-hold risk and what to
   // wear), what the stations measured, the cameras.
   const [snow, day] = snowCards(d);
@@ -1126,6 +1167,7 @@ document.addEventListener('click', (e) => {
     case 'hour': S.depart = { day: S.depart === 'now' ? L.dayKey(Date.now()) : S.depart.day, h: +v }; break;
     case 'alertGo': { const ms = alerts.plan(S.destId, S.direction)?.departMs; if (ms) S.depart = { day: L.dayKey(ms), h: L.hourOf(ms) }; break; } // the watched departure, from the green tag
     case 'snowLevel': S.snowLevel = +v; break;
+    case 'obsSt': S.obsSt = +v; break;
     case 'snowDay': S.snowDay = S.snowDay === v ? null : v; break; // a second tap closes it
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
     case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (account.hasToken()) account.sync(); return;
