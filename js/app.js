@@ -309,19 +309,20 @@ function renderChrome() {
   const off = $('#offline');
   off.hidden = !(S.offline && S.data);
   if (!off.hidden) off.textContent = t('offline', { when: fWhen(S.data.generatedAt), ago: fAgo(S.data.generatedAt) });
-  $('#foot').textContent = t('srcs');
+  $('#foot').innerHTML = t('srcs', { om: '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>' });
   if (S.tab !== 'resort') $('#snowsrc').textContent = ''; // the snow cards fill it in
-  // TomTom requests used this month, as counted by the fetch script. Close to the allowance it also shows
-  // as a banner, which can be put away for that month and level on this device.
+  // TomTom requests used this month, as counted by the fetch script: in the settings, and close to the
+  // allowance also in the footer and as a banner, which can be put away for that month and level on this device.
   const q = S.data && L.quotaState(S.data.tomtom);
   const qv = q && { n: q.n.toLocaleString('en-US'), q: q.quota.toLocaleString('en-US'), p: Math.floor(q.pct * 100) };
-  $('#quota').textContent = q ? [t('quota.used', qv), q.from ? t('quota.from', { d: `${+q.from.slice(5, 7)}/${+q.from.slice(8)}` }) : '', t('quota.ref')].filter(Boolean).join(' · ') : '';
+  $('#quota').textContent = q?.lv ? quotaText(q) : '';
   $('#quota').className = q?.lv === 2 ? 'over' : q?.lv === 1 ? 'warn' : '';
   const qw = $('#quotawarn');
   qw.hidden = !(q?.lv && store.get('quotaSeen', '') !== `${q.month}:${q.lv}`);
   qw.className = q?.lv === 2 ? 'over' : '';
   if (!qw.hidden) qw.innerHTML = `<span>${t(q.lv === 2 ? 'al.qOver' : 'al.qWarn', qv)}${t('al.qRef')}</span><button data-act="quotaSeen" data-v="${q.month}:${q.lv}">${t('quota.hide')}</button>`;
 }
+const quotaText = (q) => [t('quota.used', { n: q.n.toLocaleString('en-US'), q: q.quota.toLocaleString('en-US'), p: Math.floor(q.pct * 100) }), q.from ? t('quota.from', { d: `${+q.from.slice(5, 7)}/${+q.from.slice(8)}` }) : '', t('quota.ref')].filter(Boolean).join(' · ');
 
 function render() {
   t = makeT(S.lang);
@@ -1057,7 +1058,7 @@ function snowCards(d) {
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
   const note = `<details class="snote"><summary>${t('snowHow')}</summary><p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}${pw.some(Boolean) ? t('powNote') : ''}</p></details>`;
   // Which models and where they come from goes in the page footer, with the other sources.
-  $('#snowsrc').innerHTML = `${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`;
+  $('#snowsrc').textContent = t('snowSrc', { models: used, when: fWhen(SNOW.data.at) });
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
   return [card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + note + official, tag), sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel], d)];
 }
@@ -1104,18 +1105,20 @@ function closeDlg() {
 }
 function openSettings() {
   const v = S.vehicle;
+  const quotaNow = S.data && L.quotaState(S.data.tomtom);
   const chk = (k, label) => `<label class="chk"><input type="checkbox" data-change="veh" data-v="${k}" ${v[k] ? 'checked' : ''}>${label}</label>`;
   $('#dlg').innerHTML = `<form method="dialog">${dhead(t('settings'))}
     <h3>${t('theme')}</h3>${seg('themeSet', S.theme, [['auto', t('th.auto')], ['light', t('th.light')], ['dark', t('th.dark')]])}
     <h3>${t('lang')}</h3>${seg('lang', S.lang, [['zh', '中', t('tip.zh')], ['en', 'EN', t('tip.en')]])}
     <h3>${t('units')}</h3><div class="segs">${seg('tu', S.tu, [['C', '°C', t('tip.C')], ['F', '°F', t('tip.F')]])}${seg('lu', S.lu, [['imp', 'in·ft', t('tip.imp')], ['met', 'cm·m', t('tip.met')]])}</div>
     <h3>${t('vehicle')}</h3>${seg('drive', v.drive, [['awd', t('awd')], ['2wd', t('twd')]])}<div class="chks">${chk('snowTires', t('snowTires'))}${chk('chains', t('chains'))}${chk('ev', t('ev'))}</div>
-    <h3>${t('syncTitle')}</h3><p class="note">${t('syncHelp')} <a href="https://github.com/settings/tokens/new?scopes=gist&description=Tahoe%20Trip%20Planner" target="_blank" rel="noopener">${t('makeToken')} ↗</a></p>
+    <h3>${t('al.title')}</h3><p class="note">${t('al.help')}</p>
+    ${account.hasToken() ? '' : `<p class="note">${t('syncHelp')} <a href="https://github.com/settings/tokens/new?scopes=gist&description=Tahoe%20Trip%20Planner" target="_blank" rel="noopener">${t('makeToken')} ↗</a></p>`}
     ${account.hasToken() ? `<p><span class="tag ${account.status()}">${t('sync.' + account.status())}</span> <button type="button" class="ghost" data-act="disconnect">${t('disconnect')}</button></p>${account.status() === 'err' ? `<p class="note">${syncWhy()}</p>` : ''}`
       : `<div class="add"><input id="token" type="password" autocomplete="off" placeholder="${t('tokenPh')}" value="${esc(tokenDraft)}"><button type="button" data-act="connect">${t('save')}</button></div>`}
-    <h3>${t('al.title')}</h3><p class="note">${t('al.help')}</p>${alertSettings()}
+    ${alertSettings()}
     ${closeAsk && !account.hasToken() ? `<div class="confirm" role="alert"><p>${t('unsaved')}</p><button type="button" data-act="connect">${t('save')}</button><button type="button" class="ghost" data-act="discard">${t('discard')}</button></div>`
-      : ''}</form>`;
+      : ''}${quotaNow ? `<h3>${t('quota.title')}</h3><p class="note">${quotaText(quotaNow)}</p>` : ''}</form>`;
   if (!$('#dlg').open) $('#dlg').showModal();
 }
 // Why the sync failed, in words: the token was rejected, lacks the gist permission, or GitHub was unreachable.
@@ -1126,7 +1129,8 @@ function syncWhy() {
 }
 function alertSettings() {
   const why = alerts.blocker();
-  if (why !== 'ok') return `<p><span class="tag bad">${t({ unsupported: 'al.unsupported', denied: 'al.denied', token: 'al.needToken' }[why])}</span></p>`;
+  if (why === 'token') return ''; // the token field is right above
+  if (why !== 'ok') return `<p><span class="tag bad">${t({ unsupported: 'al.unsupported', denied: 'al.denied' }[why])}</span></p>`;
   const id = gist.id();
   // On GitHub Pages the repository is known from the address, so the secrets page can be linked directly.
   const m = /^([^.]+)\.github\.io$/.exec(location.hostname);
