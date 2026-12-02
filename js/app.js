@@ -27,7 +27,7 @@ const S = {
   depart: 'now', // or { day, h }
   tab: (location.hash || '#verdict').slice(1),
   wxPoint: null,
-  snowDay: null, // the day the snowfall forecast shows in detail (a day key); null is today
+  snowDay: null, // the day the snowfall forecast shows in detail (a day key); null: none open
   snowLevel: 0, // which elevation the snowfall forecast shows: 0 top, 1 middle, 2 base
   data: null,
   ix: null,
@@ -759,13 +759,13 @@ function loadSnow() {
   if (SNOW.loading || Date.now() - SNOW.at < 10 * 6e4) return;
   const done = (j, direct) => { SNOW.data = j; SNOW.direct = direct; SNOW.failed = !j; SNOW.at = Date.now(); SNOW.loading = null; if (S.tab === 'resort' && S.data) softRender(); };
   const fresh = (j) => j?.at && Date.now() - j.at < SNOW_STALE_MS;
-  const direct = () => fetch(SN.omUrl(DESTINATIONS)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((j) => SN.buildSnow(j, DESTINATIONS, S.data ? { [S.destId]: S.data } : {}));
+  const direct = (last) => fetch(SN.omUrl(DESTINATIONS)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((j) => SN.buildSnow(j, DESTINATIONS, S.data ? { [S.destId]: S.data } : {}, Date.now(), last));
   SNOW.loading = fetch(`data/snow.json?ts=${Math.floor(Date.now() / 6e4)}`, { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null), () => null)
     .then((file) => {
       if (fresh(file)) return done(file, false);
       if (SNOW.direct && fresh(SNOW.data)) return done(SNOW.data, true); // the page's own answer is still good
-      return direct().then((j) => done(j, true), (e) => { console.warn('snow', e); done(file || SNOW.data, SNOW.direct && !file); });
+      return direct(file || SNOW.data).then((j) => done(j, true), (e) => { console.warn('snow', e); done(file || SNOW.data, SNOW.direct && !file); });
     });
 }
 // A depth as a bare number in the reader's unit, for tight places; the unit is said once beside the chart.
@@ -876,7 +876,7 @@ function snowCards(d) {
   const pct = (v) => Math.min(100, Math.round((v / top) * 100));
   const narrow = dtf('narrow', { weekday: 'narrow' });
   const dom = dtf('dom', { day: 'numeric' });
-  const sel = Math.max(0, r.days.findIndex((y) => y.day === S.snowDay));
+  const sel = r.days.findIndex((y) => y.day === S.snowDay); // -1: no day open
   const pw = r.days.map((_, k) => SN.powder(r, k, li));
   const bars = `<div class="sbars">${r.days.map((y, k) => {
     const v = y.snow[li];
@@ -891,7 +891,7 @@ function snowCards(d) {
       <div class="sbar">${v == null ? '' : `<i class="${kind || ''}" style="height:${pct(v)}%;opacity:${snowOpacity(k)}"></i>${(e || y.n > 1) && hi - lo >= 5 ? `<u style="bottom:${pct(lo)}%;height:${Math.max(0, pct(hi) - pct(lo))}%"></u>` : ''}`}</div>
       <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span>${view ? `<span class="sp">${chance || ''}</span>` : ''}</div>`;
   }).join('')}</div>
-  <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span></div>`;
+  <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span>${pw.some(Boolean) ? `<span class="tap">${t('snowTap')}</span>` : ''}</div>`;
   // every model beside the blend, day by day, for the first days only: further out the models differ too much
   // for a day-by-day comparison to say anything, and the chart above already shows the spread
   const cols = SN.SNOW_MODELS.filter((m) => r.models[m.id]);
@@ -903,11 +903,11 @@ function snowCards(d) {
   <p class="note">${t('snowModelsNote', { lv: lvName, v: fElev(r.levels[li].elevM), unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
-  const note = `<p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}${pw.some(Boolean) ? t('powNote') : ''}</p>`;
+  const note = `<details class="snote"><summary>${t('snowHow')}</summary><p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}${pw.some(Boolean) ? t('powNote') : ''}</p></details>`;
   // Which models and where they come from goes in the page footer, with the other sources.
   $('#snowsrc').innerHTML = `${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`;
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
-  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + snowDayPanel(r, sel, li, view, pw[sel]) + note, tag) + card('snowModels', t('snowModels'), models);
+  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + (sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel])) + note, tag) + card('snowModels', t('snowModels'), models);
 }
 function viewResort() {
   const d = dest();
@@ -1140,7 +1140,7 @@ document.addEventListener('click', (e) => {
     case 'alertGo': { const ms = alerts.plan(S.destId, S.direction)?.departMs; if (ms) S.depart = { day: L.dayKey(ms), h: L.hourOf(ms) }; break; } // the watched departure, from the green tag
     case 'wx': S.wxPoint = v; break;
     case 'snowLevel': S.snowLevel = +v; break;
-    case 'snowDay': S.snowDay = v; break;
+    case 'snowDay': S.snowDay = S.snowDay === v ? null : v; break; // a second tap closes it
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
     case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (account.hasToken()) account.sync(); return;
     case 'settings': t = makeT(S.lang); return openSettings();

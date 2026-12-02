@@ -363,6 +363,23 @@ describe('the powder score', () => {
     assert.equal(score([day([100, 100, 0], { rain: [5] })]).stars, 2);
     assert.equal(score([day([20, 20, 0], { rain: [5], gust: 90 })]).stars, 1);
   });
+  test('today keeps the snow already down: from the last file, and from the day a stale file drops', () => {
+    // 1 mm of water an hour at 11:1; the last file began at 16 yesterday, the new one at 8 today
+    const DAY = 16 * H;
+    const old = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - DAY);
+    const now = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW, old).resorts[dest.id];
+    assert.equal(now.before.day, '2026-12-01');
+    assert.equal(now.before.mm[0], 176); // yesterday 16 to 24 and today 0 to 8
+    assert.equal(SN.powder(now, 0, 0).fresh, 264); // and the eight lift hours to come
+    // an hour later the hour just gone joins it
+    const next = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + H, { resorts: { [dest.id]: now } }).resorts[dest.id];
+    assert.equal(next.before.mm[0], 187);
+    assert.equal(SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW).resorts[dest.id].before, undefined);
+    // yesterday's file read today: its last evening is carried over
+    const stale = SN.fromToday(old.resorts[dest.id], NOW);
+    assert.equal(stale.before.mm[0], 88);
+    assert.equal(SN.powder(stale, 0, 0).fresh, 88 + 176);
+  });
   test('a file without the parts has no score', () => {
     assert.equal(score([{ snow: [100], swe: [10], rain: [0] }]), null);
     assert.equal(SN.powder({ days: [] }, -1, 0), null);

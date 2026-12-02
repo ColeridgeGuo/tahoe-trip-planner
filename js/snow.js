@@ -247,12 +247,35 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
 
 // The whole file: { at, resorts: { id: resortSnow } }. `nws` maps a destination id to its data file (or to
 // nothing, where the NWS forecast is not on hand).
-export function buildSnow(json, dests, nws = {}, nowMs = Date.now()) {
+// The snow that counts toward today's powder score and is already behind the forecast, which begins at the
+// current hour: yesterday from the lifts' closing and today up to the hour the new forecast starts, as the
+// last file had it hour by hour. { day, mm: [top, mid, base] }, or null without a last file.
+export function carryBefore(prev, r) {
+  const ph = prev?.hourly;
+  if (!ph?.snow || !r?.days?.length) return null;
+  const day = r.days[0].day;
+  const t0 = r.hourly.t0;
+  const mid = t0 - hourOf(t0) * H; // today's midnight
+  const mm = r.levels.map((_, li) => {
+    let s = prev.before?.day === day ? prev.before.mm?.[li] ?? 0 : 0;
+    (ph.snow[li] || []).forEach((v, j) => {
+      const ms = ph.t0 + j * H;
+      if (v && ms < t0 && ms >= mid - (24 - PARTS[1]) * H && ms < mid + PARTS[1] * H) s += v;
+    });
+    return r1(s);
+  });
+  return { day, mm };
+}
+
+// `last` is the file this one replaces, for carryBefore.
+export function buildSnow(json, dests, nws = {}, nowMs = Date.now(), last = null) {
   const om = omSeries(json, dests);
   const resorts = {};
   for (const d of dests) {
     const n = nwsSeries(nws[d.id], d);
     resorts[d.id] = resortSnow(d, { ...om[d.id], ...(n ? { nws: n } : {}) }, nowMs);
+    const before = carryBefore(last?.resorts?.[d.id], resorts[d.id]);
+    if (before) resorts[d.id].before = before;
   }
   return { at: nowMs, resorts };
 }
@@ -275,7 +298,9 @@ export function fromToday(r, nowMs = Date.now()) {
   const skip = r ? r.days.findIndex((d) => d.day === dayKey(nowMs)) : -1;
   if (skip < 0) return null;
   if (!skip) return r;
-  return { ...r, days: r.days.slice(skip), models: Object.fromEntries(Object.entries(r.models).map(([id, m]) => [id, m.slice(skip)])) };
+  // the evening of the last day dropped still counts toward today's powder score
+  const before = { day: r.days[skip].day, mm: r.levels.map((_, li) => r.days[skip - 1].parts?.[li][2] ?? 0) };
+  return { ...r, before, days: r.days.slice(skip), models: Object.fromEntries(Object.entries(r.models).map(([id, m]) => [id, m.slice(skip)])) };
 }
 
 // What kind of day it is at one level, for the colour of its bar:
@@ -441,7 +466,7 @@ export function snowStory(r, li, span = 10) {
 
 // How good a powder day it is at one level, 1 to 5 stars (0: under SNOW_DAY of new snow, not a powder day).
 // What counts is the snow on the ground when the lifts run: the evening before, the night and the lift
-// hours themselves (`fresh`, mm). 2 stars from an inch, 3 from 3, 4 from 6, 5 from 12; half a star more for
+// hours themselves (`fresh`, mm; for today that includes what has already fallen, `r.before`). 2 stars from an inch, 3 from 3, 4 from 6, 5 from 12; half a star more for
 // dry snow (12:1 or more), half less for wet (under 8:1) or gusts from POW_GUST[0] km/h, a whole one less
 // from POW_GUST[1] (lifts on hold, snow blown about), one and a half less when it rains that day.
 // `why` lists what moved it: 'dry' | 'wet', 'gusty' | 'windy', 'rain'.
@@ -450,7 +475,9 @@ const POW_GUST = [55, 80];
 export function powder(r, d, li) {
   const y = r.days[d];
   if (!y?.parts || y.snow[li] == null) return null;
-  const fresh = r1(y.parts[li][0] + y.parts[li][1] + (r.days[d - 1]?.parts?.[li][2] ?? 0));
+  // the evening before: the day before's last part, or for the first day what the forecast no longer holds
+  const eve = d > 0 ? r.days[d - 1]?.parts?.[li][2] ?? 0 : r.before && r.before.day === y.day ? r.before.mm?.[li] ?? 0 : 0;
+  const fresh = r1(y.parts[li][0] + y.parts[li][1] + eve);
   const ratio = y.swe?.[li] >= 1 && y.snow[li] >= SNOW_DAY ? y.snow[li] / y.swe[li] : null;
   if (fresh < SNOW_DAY) return { stars: 0, fresh, ratio, why: [] };
   const why = [];

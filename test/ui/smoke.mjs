@@ -151,13 +151,15 @@ for (const storm of [false, true]) {
         await page.click('[data-act="snowLevel"][data-v="2"]');
         await page.waitForSelector('[data-act="snowLevel"][data-v="2"].on');
         // a day in detail: its three parts, its figures and, inside the first week, its hours
-        await page.waitForSelector('.sday .sparts b');
         await page.click('.sbars .sb:nth-child(3)');
+        await page.waitForSelector('.sday .sparts b');
         await page.waitForSelector('.sbars .sb:nth-child(3).sel');
         await page.waitForSelector('.sday .shours .hcol:nth-child(24)');
         await page.click('.sbars .sb:nth-child(12)');
         await page.waitForSelector('.sbars .sb:nth-child(12).sel');
         await page.waitForSelector('.sday .sfacts dd');
+        await page.click('.sbars .sb:nth-child(12)'); // a second tap closes it
+        await page.waitForSelector('.sday', { state: 'detached' });
       }
     }
     await ctx.close();

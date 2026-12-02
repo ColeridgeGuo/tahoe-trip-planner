@@ -459,7 +459,7 @@ for (const dest of DESTINATIONS) {
   let fetched = false; // a new forecast this run, not the last file again
   if (!prev?.at || Date.now() - prev.at >= SNOW_EVERY_MS) {
     try {
-      snow = { ...buildSnow(await get(omUrl(DESTINATIONS), { tries: 2 }), DESTINATIONS, files), status: { ok: true, at: Date.now() } };
+      snow = { ...buildSnow(await get(omUrl(DESTINATIONS), { tries: 2 }), DESTINATIONS, files, Date.now(), prev), status: { ok: true, at: Date.now() } };
       fetched = true;
     } catch (e) {
       console.error(`[snow] ${e.message}`);
