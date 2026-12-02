@@ -7,6 +7,7 @@ import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, q
 import { chainFor, chainOn, roadsOf, isDetour, historyFile, pastFile, dayKey } from '../js/logic.js';
 import { omUrl, buildSnow, ensUrl, buildEns } from '../js/snow.js';
 import { seasonUrl, seasonStations } from '../js/season.js';
+import { gridUrl, gridFile } from '../js/snowmap.js';
 
 const UA = 'tahoe-trip-planner (personal trip dashboard, github pages)';
 const pad = (d) => String(d).padStart(2, '0');
@@ -515,4 +516,22 @@ for (const dest of DESTINATIONS) {
   }
   if (season) await writeFile(new URL('../data/season.json', import.meta.url), JSON.stringify(season));
   console.log('season', season ? `${Object.keys(season.stations).length} stations (${Math.round((Date.now() - season.at) / 36e5)} h old)` : 'none');
+}
+
+// data/snowmap.json: forecast snowfall day by day on a grid of points around the lake, for the snow map of
+// the resort tab (js/snowmap.js). One request every third hour; a failure publishes the last file again,
+// and the page leaves the layer out once the file no longer covers the days it shows.
+{
+  const SNOWMAP_EVERY_MS = 175 * 6e4;
+  const prev = await published('snowmap');
+  let grid = prev;
+  if (!prev?.at || Date.now() - prev.at >= SNOWMAP_EVERY_MS) {
+    try {
+      grid = gridFile(await get(gridUrl(), { tries: 2 }));
+    } catch (e) {
+      console.error(`[snow map] ${e.message}`);
+    }
+  }
+  if (grid) await writeFile(new URL('../data/snowmap.json', import.meta.url), JSON.stringify(grid));
+  console.log('snow map', grid ? `${grid.rows * grid.cols} points (${Math.round((Date.now() - grid.at) / 36e5)} h old)` : 'none');
 }

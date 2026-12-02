@@ -8,6 +8,7 @@ import * as L from './logic.js';
 import { shareQuery, parseShare, sharedDepart } from './share.js';
 import * as SN from './snow.js';
 import { seasonStats } from './season.js';
+import { GRID, gridSum, gridPixels, gridBounds, snowSteps, SNOW_RGB, depthTileUrl, DEPTH_STEPS, radarTiles } from './snowmap.js';
 
 const TZ = 'America/Los_Angeles';
 const $ = (s) => document.querySelector(s);
@@ -29,6 +30,7 @@ const S = {
   tab: (location.hash || '#verdict').slice(1),
   snowDay: null, // the day the snowfall forecast shows in detail (a day key); null: none open
   obsSt: 0, // which station the season record shows
+  smap: 'f3', // the layer of the snow map: snowfall over 3 or 7 days, radar, snow depth
   snowLevel: 0, // which elevation the snowfall forecast shows: 0 top, 1 middle, 2 base
   data: null,
   ix: null,
@@ -258,6 +260,7 @@ const CARD_IC = {
   hourly: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   wx: '<path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 11.5 3.75 3.75 0 0 0 7 19z"/>',
   map: '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/>',
+  smap: '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/>',
   chain: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   past: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l-4 2"/>',
   inc: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
@@ -332,11 +335,14 @@ function render() {
   dropPastDepart();
   // Keep the live map element across re-renders so tiles and the current view are not thrown away.
   const keep = MAP.map ? $('#map') : null;
+  const skeep = SMAP.map ? $('#smap') : null;
   const view = viewState(m);
   m.innerHTML = withFoldAll({ verdict: viewVerdict, roads: viewRoads, resort: viewResort }[S.tab]());
   viewState(m, view);
   const slot = $('#map');
   if (slot && keep) { slot.replaceWith(keep); drawMap(); } else if (slot) initMap(); else destroyMap();
+  const sslot = $('#smap');
+  if (sslot && skeep) { sslot.replaceWith(skeep); drawSmap(); } else if (sslot) { destroySmap(); initSmap(); } else destroySmap();
 }
 
 // A redraw replaces the whole tab, and background refreshes redraw it every few minutes. What the reader had
@@ -393,25 +399,29 @@ async function initMap() {
   MAP.overlay = LF.layerGroup().addTo(MAP.map);
   drawMap();
 }
+// The base map under both maps, redrawn when the colour scheme changes.
+// Light: OpenStreetMap. Dark: CARTO dark tiles if a key is configured (they are watermarked without one),
+// otherwise the same OSM tiles colour-inverted in CSS.
+function baseTiles(M, kind) {
+  if (M.tileKind === kind) return;
+  const LF = window.L;
+  M.tiles?.remove();
+  const osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  const cartoDark = kind === 'dark' && CARTO_KEY;
+  M.tiles = (cartoDark
+    ? LF.tileLayer(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`, { subdomains: 'abcd', maxZoom: 18, attribution: `${osm} © <a href="https://carto.com/attributions">CARTO</a>` })
+    : LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: osm })
+  ).addTo(M.map);
+  M.map.getContainer().classList.toggle('invert', kind === 'dark' && !cartoDark);
+  M.tileKind = kind;
+}
 function drawMap() {
   const LF = window.L;
   const { map, route } = MAP;
   if (!map || !S.data) return;
   map.invalidateSize();
   const kind = isDark() ? 'dark' : 'light';
-  if (MAP.tileKind !== kind) {
-    MAP.tiles?.remove();
-    // Light: OpenStreetMap. Dark: CARTO dark tiles if a key is configured (they are watermarked without one),
-    // otherwise the same OSM tiles colour-inverted in CSS.
-    const osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-    const cartoDark = kind === 'dark' && CARTO_KEY;
-    MAP.tiles = (cartoDark
-      ? LF.tileLayer(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${CARTO_KEY}`, { subdomains: 'abcd', maxZoom: 18, attribution: `${osm} © <a href="https://carto.com/attributions">CARTO</a>` })
-      : LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: osm })
-    ).addTo(map);
-    map.getContainer().classList.toggle('invert', kind === 'dark' && !cartoDark);
-    MAP.tileKind = kind;
-  }
+  baseTiles(MAP, kind);
   // Live traffic flow (TomTom), drawn above the base map and below our own markers.
   const flowKind = S.mapShow.traffic && TOMTOM_WEB_KEY ? kind : null;
   if (MAP.flowKind !== flowKind) {
@@ -467,7 +477,7 @@ const fGap = (min) => (min < 60 ? (S.lang === 'zh' ? `${min} 分钟` : `${min} m
 const foodCls = (o) => (o.state === 'open' ? 'ok' : o.state === 'closing' ? 'caution' : 'na');
 // Background refreshes must not reload live streams.
 function softRender() {
-  if (S.tab === 'resort' && S.camsLoaded.size) return renderChrome();
+  if (S.tab === 'resort' && S.camsLoaded.size) { renderChrome(); if (SMAP.map) loadGrid(); drawSmap(); return; } // the map still takes the new radar picture and a newer snowfall grid
   render();
 }
 
@@ -770,6 +780,100 @@ const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
 // The season so far at the stations (data/season.json, written by the fetch script a few times a day): read
 // when the resort tab first needs it and again when it is half a day old. Missing or unreadable, the card
 // simply goes without it.
+// ----- snow map (resort tab): where snow is forecast to fall, the radar now, the snow on the ground -----
+const SMAP = { map: null, tiles: null, tileKind: null, layer: null, layerKey: null, marks: null };
+const SGRID = { data: null, at: 0, loading: null };
+function loadGrid() {
+  if (SGRID.loading || Date.now() - SGRID.at < 30 * 6e4) return;
+  SGRID.loading = fetch(`data/snowmap.json?ts=${Math.floor(Date.now() / 36e5)}`, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((j) => { const had = SGRID.data; SGRID.data = j?.days ? j : SGRID.data; SGRID.at = Date.now(); SGRID.loading = null; if (SGRID.data !== had && S.tab === 'resort' && S.data) { SMAP.map ? (drawSmap(), smapFoot()) : softRender(); } });
+}
+function destroySmap() {
+  if (SMAP.map) SMAP.map.remove();
+  SMAP.map = SMAP.tiles = SMAP.tileKind = SMAP.layer = SMAP.layerKey = SMAP.marks = null;
+}
+async function initSmap() {
+  const el = $('#smap');
+  try { await loadLeaflet(); } catch (e) {
+    console.warn('snow map', e);
+    if ($('#smap')) $('#smap').innerHTML = `<p class="muted pad">${t('mapFail')}</p>`;
+    return;
+  }
+  if ($('#smap') !== el || SMAP.map) return; // page moved on while loading
+  const LF = window.L;
+  SMAP.map = LF.map(el, { scrollWheelZoom: false, zoomSnap: 0.5, minZoom: 7, maxZoom: 12, maxBounds: [[36.8, -123.2], [41, -117.4]] }).fitBounds(gridBounds(GRID), { padding: [0, 0] });
+  SMAP.map.attributionControl.setPrefix('');
+  SMAP.map.on('click', () => SMAP.map.scrollWheelZoom.enable());
+  el.addEventListener('mouseleave', () => SMAP.map?.scrollWheelZoom.disable());
+  SMAP.map.createPane('wx').style.zIndex = 250; // radar and depth pictures: above the base map, outside its dark-mode filter
+  SMAP.marks = LF.layerGroup().addTo(SMAP.map);
+  drawSmap();
+}
+// The days of the grid file the snowfall layer adds up: from today (the file may have been made yesterday).
+function gridSpan() {
+  const f = SGRID.data;
+  if (!f) return null;
+  const from = Math.max(0, Math.round((Date.parse(L.dayKey(Date.now())) - Date.parse(f.d0)) / 864e5));
+  const span = S.smap === 'f7' ? 7 : 3;
+  return from + span <= f.days.length ? { from, span } : null; // too old to cover the days asked for
+}
+function drawSmap() {
+  const LF = window.L;
+  const { map } = SMAP;
+  if (!map) return;
+  map.invalidateSize();
+  baseTiles(SMAP, isDark() ? 'dark' : 'light');
+  const snowing = S.smap === 'f3' || S.smap === 'f7';
+  const key = snowing ? `${S.smap}:${S.lu}:${SGRID.data?.at}:${L.dayKey(Date.now())}` : `${S.smap}:${Math.floor(Date.now() / 3e5)}`;
+  if (SMAP.layerKey !== key) {
+    SMAP.layer?.remove();
+    SMAP.layer = null;
+    const sp = gridSpan();
+    if (snowing && sp) {
+      const f = SGRID.data;
+      const px = gridPixels(f, gridSum(f, sp.from, sp.span), snowSteps(S.lu === 'imp'));
+      const cv = Object.assign(document.createElement('canvas'), { width: px.w, height: px.h });
+      cv.getContext('2d').putImageData(new ImageData(px.data, px.w, px.h), 0, 0);
+      SMAP.layer = LF.imageOverlay(cv.toDataURL(), gridBounds(f), { opacity: 0.62, attribution: '<a href="https://open-meteo.com/">Open-Meteo</a> · NOAA NBM' });
+    } else if (S.smap === 'radar') {
+      SMAP.layer = LF.tileLayer(radarTiles(), { pane: 'wx', opacity: 0.7, maxZoom: 12, attribution: 'NOAA MRMS · <a href="https://mesonet.agron.iastate.edu/">IEM</a>' });
+    } else if (S.smap === 'depth') {
+      SMAP.layer = LF.tileLayer('', { pane: 'wx', opacity: 0.62, maxZoom: 12, attribution: '<a href="https://www.nohrsc.noaa.gov/">NOAA NOHRSC</a>' });
+      SMAP.layer.getTileUrl = (c) => depthTileUrl(c.z, c.x, c.y);
+    }
+    SMAP.layer?.addTo(map);
+    SMAP.layerKey = key;
+  }
+  // the three resorts, the one picked at the top of the page marked out
+  const g = SMAP.marks.clearLayers();
+  for (const d of DESTINATIONS) {
+    const p = d.route.points.find((x) => x.id === d.resort.summitPoint);
+    if (!p) continue;
+    const name = nm(d.name);
+    LF.marker([p.lat, p.lon], { icon: LF.divIcon({ className: `smk ${d.id === S.destId ? 'on' : ''}`, html: `<i></i><span>${esc(name)}</span>`, iconSize: null }), interactive: false, keyboard: false, zIndexOffset: d.id === S.destId ? 100 : 0 }).addTo(g);
+  }
+}
+// What is under the map: the key to the colours and one line on what the layer is.
+function smapFootHtml() {
+  const sw = (c, label) => `<span><i style="background:${c}"></i>${label}</span>`;
+  const num = (mm) => { const v = S.lu === 'imp' ? mm / 25.4 : mm / 10; return v < 1 ? String(+v.toFixed(1)) : String(Math.round(v)); };
+  const unit = S.lu === 'imp' ? t('snowIn') : t('snowCm');
+  if (S.smap === 'radar') return `<div class="smkey"><span>${t('smWeak')}</span><i class="ramp"></i><span>${t('smStrong')}</span></div><p class="note">${t('smRadarNote')}</p>`;
+  if (S.smap === 'depth') return `<div class="smkey">${DEPTH_STEPS.map((x) => sw(x.hex, `${num(x.mm)}+`)).join('')}<span class="u">${unit}</span></div><p class="note">${t('smDepthNote')}</p>`;
+  const f = SGRID.data;
+  if (!f) return `<p class="note">${t(SGRID.loading ? 'loading' : 'smNone')}</p>`;
+  if (!gridSpan()) return `<p class="note">${t('smOld')}</p>`;
+  return `<div class="smkey">${snowSteps(S.lu === 'imp').map((mm, k) => sw(`rgb(${SNOW_RGB[k].join(',')})`, `${num(mm)}+`)).join('')}<span class="u">${unit}</span></div><p class="note">${t('smFcstNote', { v: fAgo(f.at) })}</p>`;
+}
+function smapFoot() { const el = $('#smapfoot'); if (el) el.innerHTML = smapFootHtml(); }
+function smapCard() {
+  loadGrid();
+  const opts = [['f3', t('smF3')], ['f7', t('smF7')], ['radar', t('smRadar')], ['depth', t('smDepth')]];
+  return card('smap', t('smTitle'), `<div class="chips">${opts.map(([k, label]) => `<button data-act="smap" data-v="${k}" class="${S.smap === k ? 'on' : ''}" aria-pressed="${S.smap === k}">${label}</button>`).join('')}</div><div id="smap"></div><div id="smapfoot">${smapFootHtml()}</div>`);
+}
+
 const SEASON = { data: null, at: 0, loading: null };
 function loadSeason() {
   if (SEASON.loading || Date.now() - SEASON.at < 30 * 6e4) return;
@@ -967,7 +1071,7 @@ function viewResort() {
   // Everything about the mountain: the forecast (a day opens with its snow, wind, wind-hold risk and what to
   // wear), what the stations measured, the cameras.
   const [snow, day] = snowCards(d);
-  return snow + day + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
+  return snow + day + smapCard() + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
 }
 
 // ----- dialogs -----
@@ -1168,6 +1272,7 @@ document.addEventListener('click', (e) => {
     case 'alertGo': { const ms = alerts.plan(S.destId, S.direction)?.departMs; if (ms) S.depart = { day: L.dayKey(ms), h: L.hourOf(ms) }; break; } // the watched departure, from the green tag
     case 'snowLevel': S.snowLevel = +v; break;
     case 'obsSt': S.obsSt = +v; break;
+    case 'smap': S.smap = v; break;
     case 'snowDay': S.snowDay = S.snowDay === v ? null : v; break; // a second tap closes it
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
     case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (account.hasToken()) account.sync(); return;
@@ -1187,6 +1292,7 @@ document.addEventListener('click', (e) => {
       const body = sec.querySelector('.cbody');
       if (!open && v === 'rcams') { S.camsLoaded.clear(); body.innerHTML = ''; } // stop the streams
       if (!open && v === 'map') { destroyMap(); body.innerHTML = ''; }
+      if (!open && v === 'smap') { destroySmap(); body.innerHTML = ''; }
       if (open && !body.innerHTML.trim()) break; // was rendered collapsed: build it now
       const fa = $('.foldall'); // keep the fold-all button in step without a full render
       if (fa) fa.outerHTML = foldAllBtn(cardKeys());
@@ -1277,6 +1383,7 @@ setInterval(() => { if (!document.hidden) loadData(); }, 5 * 6e4);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
   if (S.theme === (e.matches ? 'dark' : 'light')) { setPref('theme', 'auto'); renderChrome(); }
   drawMap();
+  drawSmap();
 });
 
 window.addEventListener('online', () => { loadData(); if (account.hasToken()) account.sync(); });
