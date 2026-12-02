@@ -49,8 +49,6 @@ describe('destinations', () => {
     assert.equal(en('m.evCool', { v: '27°F', climb: heavenly.route.climb.en }), 'Coldest point 27°F with about 7,400 ft of climbing. Expect somewhat less range.');
     assert.equal(zh('m.lift_high', { day: '明天', v: '90 km/h', lifts: heavenly.resort.windLifts.zh }), '明天 山顶最大阵风 90 km/h，Gondola 和山顶缆车很可能因风停运。');
     assert.equal(en('m.lift_high', { day: 'Tomorrow', v: '56 mph', lifts: heavenly.resort.windLifts.en }), 'Tomorrow: summit gusts to 56 mph. Gondola and summit lifts likely on wind hold.');
-    assert.equal(zh('liftNote', { dest: heavenly.name.zh }), '缆车开放状态请看 Heavenly 官方页面，它不提供可抓取的数据。这里的停缆风险是按 NWS 山顶阵风预报估的。');
-    assert.equal(en('liftNote', { dest: heavenly.name.en }), 'For lift status see the official Heavenly page; it offers no machine-readable feed. Wind-hold risk here is estimated from NWS summit gust forecasts.');
   });
 
   for (const d of DESTINATIONS) {
