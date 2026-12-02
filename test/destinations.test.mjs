@@ -51,6 +51,11 @@ describe('destinations', () => {
     assert.equal(en('m.lift_high', { day: 'Tomorrow', v: '56 mph', lifts: heavenly.resort.windLifts.en }), 'Tomorrow: summit gusts to 56 mph. Gondola and summit lifts likely on wind hold.');
   });
 
+  // The verdict card builds this key from the level (app.js: t(ev.level + 'Sub')), so a search for the name finds no use.
+  test('every verdict level has its line under the headline, in both languages', () => {
+    for (const lang of ['zh', 'en']) for (const lv of ['go', 'caution', 'nogo']) assert.notEqual(makeT(lang)(lv + 'Sub'), lv + 'Sub', lang + ' ' + lv);
+  });
+
   for (const d of DESTINATIONS) {
     describe(d.id, () => {
       const r = d.route;
