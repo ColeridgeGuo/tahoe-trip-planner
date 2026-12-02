@@ -6,6 +6,7 @@ import { CC_URL, normalizeChain, incidentDir } from '../js/normalize.js';
 import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, recentChain, messageSigns, pastField, SNOW_EVERY_MS, ENS_EVERY_MS, addSnowHistory } from './lib.mjs';
 import { chainFor, chainOn, roadsOf, isDetour, historyFile, pastFile, dayKey } from '../js/logic.js';
 import { omUrl, buildSnow, ensUrl, buildEns } from '../js/snow.js';
+import { seasonUrl, seasonStations } from '../js/season.js';
 
 const UA = 'tahoe-trip-planner (personal trip dashboard, github pages)';
 const pad = (d) => String(d).padStart(2, '0');
@@ -493,4 +494,25 @@ for (const dest of DESTINATIONS) {
     : hist;
   if (next) await writeFile(new URL('../data/snow-history.json', import.meta.url), JSON.stringify(next));
   console.log('snow', snow ? `${snow.status?.ok ? 'ok' : 'FAIL'} (${Math.round((Date.now() - snow.at) / 6e4)} min old)` : 'none', `ensemble=${snow?.ens ? `${Math.round((Date.now() - snow.ens.at) / 6e4)} min old` : 'none'}`, `history=${next?.rows.length ?? 0}`);
+}
+
+// data/season.json: every station's snow depth and water equivalent day by day since 1 October, with the
+// median of past years (js/season.js). The daily values change once a day; the file is renewed when it is
+// SEASON_EVERY_MS old. A failure publishes the last file again.
+{
+  const SEASON_EVERY_MS = 6 * 36e5;
+  const prev = await published('season');
+  let season = prev;
+  if (!prev?.at || Date.now() - prev.at >= SEASON_EVERY_MS) {
+    const ids = [...new Set(DESTINATIONS.flatMap((d) => (d.resort.snotel || []).map((x) => x.id)))];
+    try {
+      const stations = seasonStations(await get(seasonUrl(ids), { tries: 2 }), ids);
+      if (!Object.keys(stations).length) throw new Error('no readings in the answer');
+      season = { at: Date.now(), stations };
+    } catch (e) {
+      console.error(`[season] ${e.message}`);
+    }
+  }
+  if (season) await writeFile(new URL('../data/season.json', import.meta.url), JSON.stringify(season));
+  console.log('season', season ? `${Object.keys(season.stations).length} stations (${Math.round((Date.now() - season.at) / 36e5)} h old)` : 'none');
 }

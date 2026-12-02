@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { DESTINATIONS } from '../../js/config.js';
 import { makeData, chainRow } from '../helpers.mjs';
 import { SNOW_MODELS, buildSnow, buildEns } from '../../js/snow.js';
+import { seasonStart } from '../../js/season.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url);
@@ -92,6 +93,15 @@ const past = () => ({ v: 1, rows: Array.from({ length: 60 }, (_, i) => ({ t: Mat
 const browser = await chromium.launch();
 const problems = [];
 let views = 0;
+// data/season.json as the fetch script writes it: every station of every resort, snow building since October.
+function seasonFile() {
+  const now = Date.now();
+  const d0 = seasonStart(now), n = Math.round((now - Date.parse(d0)) / 864e5);
+  const depth = Array.from({ length: n }, (_, i) => (i < 20 ? 0 : (i - 20) * 12 + (i % 5) * 30));
+  const st = { d0, depth, swe: depth.map((v) => Math.round(v / 4)), med: depth.map((v) => Math.round(v / 3)) };
+  return { at: now, stations: Object.fromEntries(DESTINATIONS.flatMap((x) => (x.resort.snotel || []).map((s) => [s.id, st]))) };
+}
+
 for (const storm of [false, true]) {
   for (const lang of ['zh', 'en']) {
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 402, height: 874 } });
@@ -101,6 +111,7 @@ for (const storm of [false, true]) {
       const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const data = /^data\/(past-)?([a-z]+)\.json$/.exec(path);
       if (path === 'data/snow.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(snowFile()) });
+      if (path === 'data/season.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(seasonFile()) });
       if (data) {
         const dest = DESTINATIONS.find((x) => x.id === data[2]);
         if (!dest) return route.fulfill({ status: 404, body: '' });
@@ -126,7 +137,7 @@ for (const storm of [false, true]) {
           await page.evaluate((k) => { location.hash = k; }, tab);
           await page.waitForFunction((k) => document.querySelector('#tabs a.on')?.getAttribute('href') === '#' + k, tab);
           if (tab === 'roads') await page.waitForSelector('#map.leaflet-container .mk'); // the map is drawn after its library loads
-          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp:not(:empty)'); // the snowfall forecast is its own file
+          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp:not(:empty)'), await page.waitForSelector('.seal polyline'); // the snowfall forecast and the season are their own files
           const cards = await page.locator('#main .card').count();
           const text = await page.locator('#main').innerText();
           if (!cards) bad('no cards');
