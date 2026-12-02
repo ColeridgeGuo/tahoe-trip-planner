@@ -168,9 +168,13 @@ for (const storm of [false, true]) {
         await page.waitForSelector('.sday .sparts b');
         await page.waitForSelector('.sbars .sb:nth-child(3).sel');
         await page.waitForSelector('.sday .shours .hcol:nth-child(24)');
+        // the card left folded opens again when another day is picked, and is brought into view
+        await page.click('.card[data-k="snowDay"] h2');
+        await page.waitForSelector('.card[data-k="snowDay"].collapsed');
         await page.click('.sbars .sb:nth-child(12)');
         await page.waitForSelector('.sbars .sb:nth-child(12).sel');
-        await page.waitForSelector('.sday .sfacts dd');
+        await page.waitForSelector('.card[data-k="snowDay"]:not(.collapsed) .sday .sfacts dd');
+        await page.waitForFunction(() => document.querySelector('.card[data-k="snowDay"]').getBoundingClientRect().top < innerHeight - 150);
         await page.click('.sbars .sb:nth-child(12)'); // a second tap closes it
         await page.waitForSelector('.sday', { state: 'detached' });
       }
