@@ -10,6 +10,8 @@ import { DESTINATIONS } from '../../js/config.js';
 import { makeData, chainRow } from '../helpers.mjs';
 import { SNOW_MODELS, buildSnow, buildEns } from '../../js/snow.js';
 import { seasonStart } from '../../js/season.js';
+import { GRID, gridFile } from '../../js/snowmap.js';
+const dayKeyNow = () => new Date(Date.now() - 8 * 36e5).toISOString().slice(0, 10);
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = new URL('../../', import.meta.url);
@@ -111,6 +113,7 @@ for (const storm of [false, true]) {
       const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const data = /^data\/(past-)?([a-z]+)\.json$/.exec(path);
       if (path === 'data/snow.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(snowFile()) });
+      if (path === 'data/snowmap.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(gridFile(new Array(GRID.rows * GRID.cols).fill(0).map((_, i) => ({ daily: { time: [dayKeyNow()], snowfall_sum: [i % 40, 3, 0, 0, 0, 0, 0] } })))) });
       if (path === 'data/season.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(seasonFile()) });
       if (data) {
         const dest = DESTINATIONS.find((x) => x.id === data[2]);
@@ -137,7 +140,7 @@ for (const storm of [false, true]) {
           await page.evaluate((k) => { location.hash = k; }, tab);
           await page.waitForFunction((k) => document.querySelector('#tabs a.on')?.getAttribute('href') === '#' + k, tab);
           if (tab === 'roads') await page.waitForSelector('#map.leaflet-container .mk'); // the map is drawn after its library loads
-          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp:not(:empty)'), await page.waitForSelector('.seal polyline'); // the snowfall forecast and the season are their own files
+          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp:not(:empty)'), await page.waitForSelector('.seal polyline'), await page.waitForSelector('#smap.leaflet-container'), await page.waitForSelector('#smapfoot .smkey'); // the snowfall forecast and the season are their own files
           const cards = await page.locator('#main .card').count();
           const text = await page.locator('#main').innerText();
           if (!cards) bad('no cards');
