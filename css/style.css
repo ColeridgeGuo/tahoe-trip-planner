@@ -333,16 +333,6 @@ select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:1.87
 .hero .share:hover{background:rgba(255,255,255,.28)}.share svg{width:0.875rem;height:0.875rem}
 
 /* Chain control over the last 48 hours: one bar an hour, height by level. */
-.pastsum{margin:0 0 0.5rem;font-size:0.9375rem}
-.pastrow{display:grid;grid-template-columns:repeat(48,1fr);gap:1px}
-.pastrow.bars{height:2.5rem;align-items:end;border-bottom:1px solid var(--line)}
-.pastrow.bars span{height:100%;display:flex;align-items:flex-end;min-width:0}
-.pastrow.bars i{display:block;width:100%;border-radius:2px 2px 0 0;background:var(--line)}
-.pastrow.bars .ok i{background:var(--ok)}.pastrow.bars .caution i{background:var(--caution)}.pastrow.bars .nogo i{background:var(--nogo)}
-.pastrow.bars .na i{background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 4px)}
-.pastrow.bars .newday{box-shadow:-1px 0 0 var(--mute)}
-.pastrow.days span,.pastrow.ticks span{font-size:0.625rem;color:var(--mute);white-space:nowrap;overflow:visible;height:0.875rem}
-.pastrow.days span{font-weight:600;color:var(--ink)}
 .lg.na{background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 4px)}
 
 /* A moon after the pass-through time of a route point reached with the sun down. */
@@ -364,3 +354,7 @@ td .night{display:inline-block;vertical-align:-0.125rem;margin-left:0.25rem;colo
 .factors+.fine,.fine+.factors{border-top:1px solid var(--line)}.fine+.factors{padding-top:0.5625rem}
 .fine .factors{border-top:1px solid var(--line);padding-top:0.5625rem}
 .fine summary .dot{margin-top:0}
+/* a card with nothing to list: the heading and a word beside it, no body */
+.card.bare>h2[data-act=fold]{padding-bottom:0.875rem;margin-bottom:-0.875rem;cursor:default}.card.bare .cbody{display:none}.card.bare .chev{visibility:hidden}
+/* the hint about the scroll wheel is for a mouse */
+@media (pointer:coarse){.finep{display:none}}
