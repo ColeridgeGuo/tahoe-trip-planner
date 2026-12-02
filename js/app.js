@@ -477,7 +477,7 @@ const fGap = (min) => (min < 60 ? (S.lang === 'zh' ? `${min} 分钟` : `${min} m
 const foodCls = (o) => (o.state === 'open' ? 'ok' : o.state === 'closing' ? 'caution' : 'na');
 // Background refreshes must not reload live streams.
 function softRender() {
-  if (S.tab === 'resort' && S.camsLoaded.size) { renderChrome(); drawSmap(); return; } // the map still takes the new radar picture
+  if (S.tab === 'resort' && S.camsLoaded.size) { renderChrome(); if (SMAP.map) loadGrid(); drawSmap(); return; } // the map still takes the new radar picture and a newer snowfall grid
   render();
 }
 
