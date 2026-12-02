@@ -356,3 +356,11 @@ td .night{display:inline-block;vertical-align:-0.125rem;margin-left:0.25rem;colo
 .smkey{display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 0.625rem;margin-top:0.5rem;font-size:0.6875rem;color:var(--mute);font-variant-numeric:tabular-nums}
 .smkey span{display:inline-flex;align-items:center;gap:0.25rem}.smkey i{width:0.75rem;height:0.75rem;border-radius:0.1875rem;flex:none}
 .smkey .ramp{width:7rem;background:linear-gradient(90deg,#04e9e7,#019ff4,#02fd02,#01c501,#fdf802,#e5bc00,#fd9500,#fd0000,#bc0000)}
+/* the reasons that are fine, folded into one line under the ones that need a look */
+.fine summary{display:flex;align-items:center;gap:0.625rem;list-style:none;color:var(--ink);font-size:0.9375rem;font-weight:600;padding:0.5625rem 0}
+.fine summary::-webkit-details-marker{display:none}
+.fine summary::after{content:'›';margin-left:auto;color:var(--accent);font-size:1.25rem;line-height:1;transition:transform .15s}
+.fine[open] summary::after{transform:rotate(90deg)}
+.factors+.fine,.fine+.factors{border-top:1px solid var(--line)}.fine+.factors{padding-top:0.5625rem}
+.fine .factors{border-top:1px solid var(--line);padding-top:0.5625rem}
+.fine summary .dot{margin-top:0}

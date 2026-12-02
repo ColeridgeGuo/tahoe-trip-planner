@@ -497,7 +497,7 @@ function factorText(f) {
     }
     case 'closures':
       if (!v) return t('m.' + f.msg);
-      return t('m.' + f.msg, { hw, n: v.full.length || v.list.length, d: v.delay, where: esc(v.full.map((c) => `${c.from} → ${c.to}`).slice(0, 2).join('; ')) });
+      return t('m.' + f.msg, { hw, n: v.full.length || L.mergeClosures(v.list).length, d: v.delay, where: esc(v.full.map((c) => `${c.from} → ${c.to}`).slice(0, 2).join('; ')) });
     case 'incidents':
       if (!v) return t('m.' + f.msg);
       return t('m.' + f.msg, { hw, n: v.all.length, s: v.serious.length, from: esc(nm((d.route.points.find((p) => p.role === 'foothill') || d.route.points[0]).name)) }) + (f.live ? '' : ` <span class="muted">(${t('refOnly')})</span>`);
@@ -511,12 +511,16 @@ function factorText(f) {
     case 'wind': return t('m.' + f.msg, { v: fWind(v) });
     case 'lift': return t('m.' + f.msg, { v: fWind(v.gust), day: fDay(v.day), lifts: nm(d.resort.windLifts) });
     case 'drive': {
-      if (f.msg === 'driveMaps') return `${t('m.driveMaps', { v: fDur(d.route.driveHours * 3600) })} <a href="${esc(L.mapsUrl(d, S.direction))}" target="_blank" rel="noopener">${t('mapsLive')}</a>`;
+      // the link to Google Maps for the live time is on the verdict card above
+      if (f.msg === 'driveMaps') return t('m.driveMaps', { v: fDur(d.route.driveHours * 3600) });
       if (f.msg === 'driveDetour') return t('m.driveDetour', { v: fDur(v.detour), u: fDur(d.route.driveHours * 3600) });
       if (!v) return t('m.' + f.msg, { v: fDur(d.route.driveHours * 3600) });
       const dm = v.deltaMin;
       const cmp = dm == null ? '' : Math.abs(dm) < 5 ? t(v.vs === 'usual' ? 'm.driveSame' : 'm.driveFree') : t(`m.drive${dm > 0 ? 'More' : 'Less'}${v.vs === 'usual' ? 'Usual' : 'Free'}`, { d: Math.abs(dm) });
-      return t('m.' + f.msg, { v: fDur(v.sec) }) + cmp + (v.snowMin ? ' ' + t('m.driveSnow', { a: v.snowMin[0], b: v.snowMin[1] }) : '');
+      // The drive time itself is on the verdict card above: here only how it compares. Without a comparison
+      // (or when the two differ by nothing worth a sentence) the time is said after all.
+      const only = dm == null || (dm < 0 && v.vs !== 'usual') ? '' : cmp.replace(/^[，,]\s*/, '');
+      return (only ? only.charAt(0).toUpperCase() + only.slice(1) : t('m.' + f.msg, { v: fDur(v.sec) }) + cmp) + (v.snowMin ? ' ' + t('m.driveSnow', { a: v.snowMin[0], b: v.snowMin[1] }) : '');
     }
     case 'ev': return t('m.' + f.msg, { v: fT(v), climb: nm(d.route.climb) });
     case 'light': return t('m.' + f.msg, { where: esc(nm(v.at.point.name)), rise: v.rise ? fTime(v.rise) : '–', set: v.set ? fTime(v.set) : '–' });
@@ -562,16 +566,24 @@ function viewVerdict() {
   // Whether the mountain road is driven in the dark: listed with the reasons, without changing the verdict.
   const sun = L.daylight(ev.stops, d.route);
   const light = sun ? [{ key: 'light', level: 'info', msg: !sun.dark.length ? 'lightDay' : sun.before ? 'lightBefore' : 'lightAfter', v: sun }] : [];
-  const factors = [...ev.factors, ...light].sort((a, b) => order[a.level] - order[b.level]).map((f) => {
+  // The lift wind risk is the resort tab's; it is a reason here only when lifts may actually stop.
+  const all = [...ev.factors, ...light].filter((f) => f.msg !== 'lift_low').sort((a, b) => order[a.level] - order[b.level]);
+  const row = (f) => {
     const tag = f.staleAt ? fAgo(f.staleAt) : ['chain', 'incidents'].includes(f.key) || f.msg === 'driveLive' || f.msg === 'driveDetour' ? liveTag(f.key === 'chain' && S.chainLiveAt) : f.msg === 'driveFc' ? t('fcTag') : ['snow', 'ice', 'alerts', 'wind', 'lift', 'ev'].includes(f.key) ? t('fcTag') : '';
     const link = { chain: '#roads', closures: '#roads', incidents: '#roads', snow: '#roads', ice: '#roads', lift: '#resort', drive: '#roads' }[f.key];
     return `<li class="${f.level}">${dot(f.level)}<div><div class="ft">${t('f.' + f.key)}${tag ? `<span class="tag">${tag}</span>` : ''}${link ? `<a class="more" href="${link}">›</a>` : ''}</div><div class="fm">${factorText(f)}${f.staleAt ? ` <span class="muted">${t('m.srcStale', { v: fAgo(f.staleAt) })}</span>` : ''}</div></div></li>`;
-  }).join('');
+  };
+  // What is fine is folded into one line, so the list is what needs a look. Stale data is never folded.
+  // They sit where they were in the order: after what needs a look, before the notes that judge nothing.
+  const fine = all.filter((f) => f.level === 'ok' && !f.staleAt && f.key !== 'lift');
+  const list = (rows) => (rows.length ? `<ul class="factors">${rows.map(row).join('')}</ul>` : '');
+  const look = all.filter((f) => !fine.includes(f) && f.level !== 'info');
+  const factors = `${list(look)}${fine.length ? `<details class="fine"><summary>${dot('ok')}${t(look.length ? 'fineRest' : 'fineAll', { n: fine.length })}</summary>${list(fine)}</details>` : ''}${list(all.filter((f) => f.level === 'info'))}`;
 
   const along = `<div class="tablewrap"><table><thead><tr><th></th><th>${t('time')}</th><th>${t('temp')}</th><th>${t('snowRate')}</th><th>${t('snowLevel')}</th><th>${t('gust')}</th></tr></thead><tbody>${ev.stops.map((s) => `<tr>
       <th>${esc(nm(s.point.name))}<small>${fElev(s.elevM)}</small></th><td>${fTime(s.ms)}${L.sunDown(s.point.lat, s.point.lon, s.ms) ? `<span class="night" title="${t('nightTip')}" aria-label="${t('nightTip')}">${svg('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>')}</span>` : ''}</td>${s.missing ? `<td colspan="4" class="muted">${t('noData')}</td>` : `<td>${fT0(s.temp)}</td><td class="${s.snow >= L.TH.snowHeavy ? 'bad' : s.snow >= L.TH.snowLight ? 'warn' : ''}">${s.snow > 0 ? fSnow(s.snow) + '/h' : s.qpf > 0.1 ? '🌧' : '–'}</td><td>${fElev(s.snowLevel)}</td><td>${fWind(s.gust)}</td>`}</tr>`).join('')}</tbody></table></div>`;
 
-  return controls + alertRow + hero + card('basis', t('basis'), `<ul class="factors">${factors}</ul>`) + card('week', t('wkTitle'), folded.has('week') ? '' : weekHtml()) + card('along', t('alongTitle'), along);
+  return controls + alertRow + hero + card('basis', t('basis'), factors) + card('week', t('wkTitle'), folded.has('week') ? '' : weekHtml()) + card('along', t('alongTitle'), along);
 }
 
 // Week overview: one row of 24 bars per day for the direction picked. Colour is the forecast risk, bar height
@@ -598,7 +610,7 @@ function weekHtml() {
     }).join('')}</div></div>${r.day === today ? times(r) : ''}`).join('');
     return `<h3 class="wkdir">${t(dir)} · ${esc(nm(ends[0].name))} → ${esc(nm(ends[1].name))}${wk.lo == null ? '' : `<span>${t('driveLabel')} ${fDur(wk.lo, true)} – ${fDur(wk.hi, true)}</span>`}</h3><div class="wk">${head}${rows}</div>`;
   };
-  return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}</p>`;
+  return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><details class="snote"><summary>${t('snowHow')}</summary><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}</p></details>`;
 }
 
 // Weather on the road right now, a card on the roads tab: for each place you drive through (in driving order)
@@ -692,9 +704,11 @@ function viewRoads() {
 
   const now = Date.now();
   const clRow = (k) => `<li><span class="badge ${L.isFull(k) ? 'nogo' : k.start <= now ? 'caution' : 'na'}">${k.start <= now ? t('activeNow') : t('upcoming')}</span><div><b>${esc(k.from)} → ${esc(k.to)}</b>
-    <small>${esc(k.facility)} · ${esc(k.type)} · ${esc(k.work)} · ${esc(k.dir)}</small><small>${fWhen(k.start)} ${t('until')} ${k.end ? fWhen(k.end) : t('indefinite')}${k.delayMin ? ' · ' + t('delay', { d: k.delayMin }) : ''}${k.total ? ' · ' + t('lanesOf', { a: k.lanes, b: k.total }) : ''}</small></div></li>`;
+    <small>${esc(k.facility)} · ${esc(k.type)} · ${esc(k.work)} · ${esc(k.dir)}</small><small>${fWhen(k.start)} ${t('until')} ${k.end ? fWhen(k.end) : t('indefinite')}${k.delayMin ? ' · ' + t('delay', { d: k.delayMin }) : ''}${k.total ? ' · ' + t('lanesOf', { a: k.lanes, b: k.total }) : ''}</small>${k.repeat > 1 ? `<small>${t('closRepeat', { n: k.repeat, end: fWhen(k.lastEnd) })}</small>` : ''}</div></li>`;
   // The mountain section first (stable, so each group stays in time order): it is the part with no way round.
-  const closDir = S.data.closures.filter(on).sort((a, b) => L.onMountain(r, b) - L.onMountain(r, a));
+  // One row per job: Caltrans cuts a stretch into pieces and logs night work once a night (L.mergeClosures).
+  const closAll = S.data.closures.filter(on);
+  const closDir = [...L.mergeClosures(closAll.filter((k) => !L.isRamp(k))), ...L.mergeClosures(closAll.filter(L.isRamp))].sort((a, b) => L.onMountain(r, b) - L.onMountain(r, a));
   const soon = closDir.filter((k) => !L.isRamp(k) && k.start < now + 48 * 36e5);
   const later = closDir.filter((k) => L.isRamp(k) || k.start >= now + 48 * 36e5);
   // Shown at once: the mountain section, and a full closure wherever it is. Lane closures down in the valley
