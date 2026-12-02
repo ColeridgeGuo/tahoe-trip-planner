@@ -90,7 +90,6 @@ function snowFile() {
   return { ...buildSnow(DESTINATIONS.map(place), DESTINATIONS, {}, now), ens: buildEns(DESTINATIONS.map(members), DESTINATIONS, now), status: { ok: true, at: now } };
 }
 
-const past = () => ({ v: 1, rows: Array.from({ length: 60 }, (_, i) => ({ t: Math.floor(Date.now() / H) * H - (59 - i) * H, e: i > 40 ? 2 : 0, w: i % 7 ? 0 : null })) });
 
 const browser = await chromium.launch();
 const problems = [];
@@ -111,14 +110,14 @@ for (const storm of [false, true]) {
       const url = new URL(route.request().url());
       if (url.origin + '/' !== SITE) return route.abort();
       const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      const data = /^data\/(past-)?([a-z]+)\.json$/.exec(path);
+      const data = /^data\/([a-z]+)\.json$/.exec(path);
       if (path === 'data/snow.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(snowFile()) });
       if (path === 'data/snowmap.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(gridFile(new Array(GRID.rows * GRID.cols).fill(0).map((_, i) => ({ daily: { time: [dayKeyNow()], snowfall_sum: [i % 40, 3, 0, 0, 0, 0, 0] } })))) });
       if (path === 'data/season.json') return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(seasonFile()) });
       if (data) {
-        const dest = DESTINATIONS.find((x) => x.id === data[2]);
+        const dest = DESTINATIONS.find((x) => x.id === data[1]);
         if (!dest) return route.fulfill({ status: 404, body: '' });
-        return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(data[1] ? past() : fixture(dest, storm)) });
+        return route.fulfill({ contentType: TYPES.json, body: JSON.stringify(fixture(dest, storm)) });
       }
       try { return route.fulfill({ contentType: TYPES[path.split('.').pop()] || 'application/octet-stream', body: await readFile(new URL(path, ROOT)) }); }
       catch { return route.fulfill({ status: 404, body: '' }); }

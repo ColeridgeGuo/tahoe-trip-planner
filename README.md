@@ -53,7 +53,6 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 
 - A map (Leaflet) with chain control, CHP incidents, lane closures, cameras, live traffic and places to eat.
 - Every chain-control checkpoint with its live level, read straight from Caltrans each time the page opens.
-- A 48-hour timeline of the chain control that was really in force.
 - What Caltrans' roadside message signs show right now, the ones about the road first.
 - Caltrans cameras, with the live stream played in the page (hls.js) where one exists.
 - Alternate routes, each judged on every road it uses.

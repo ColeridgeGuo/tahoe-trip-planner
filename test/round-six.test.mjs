@@ -4,7 +4,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as L from '../js/logic.js';
-import { recentChain, messageSigns, pastField, addHistory, HISTORY_MAX, PAST_ROWS, PAST_H } from '../scripts/lib.mjs';
+import { messageSigns, pastField, addHistory, HISTORY_MAX, PAST_H } from '../scripts/lib.mjs';
 import { DESTINATIONS } from '../js/config.js';
 import { STR } from '../js/i18n.js';
 import { makeData, dest, route, T0, H, NOW, AWD, hourIdx, factor } from './helpers.mjs';
@@ -13,16 +13,12 @@ const IDS = DESTINATIONS.map((d) => d.id);
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 describe('chain record', () => {
-  test('the season is kept, and the page gets a short cut with the chain levels only', () => {
+  test('the season is kept', () => {
     assert.ok(HISTORY_MAX >= 24 * 200);
     let hist = null;
     for (let i = 0; i < 100; i++) hist = addHistory(hist, { t: T0 + i * H, e: i % 3, w: 0, s: [1], c: [2], d: [1, 2], m: [3, 4] }, ['pass']);
-    const cut = recentChain(hist);
-    assert.equal(cut.rows.length, PAST_ROWS);
-    assert.deepEqual(cut.rows.at(-1), { t: T0 + 99 * H, e: 0, w: 0 });
-    assert.deepEqual(recentChain(null).rows, []);
-    assert.equal(L.chainPast(cut, 'out', T0 + 99 * H + 1).cells.length, 48);
-    assert.equal(L.pastFile(DESTINATIONS[1]), 'past-kirkwood');
+    assert.equal(hist.rows.length, 100);
+    assert.equal(hist.rows.at(-1).t, T0 + 99 * H);
   });
   test('hours before the file are kept for any field', () => {
     const prev = { t0: T0, weather: { pass: { temp: [1, 2, 3], tempPast: [9, 8] } } };

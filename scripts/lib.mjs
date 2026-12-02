@@ -83,13 +83,6 @@ export function addHistory(hist, row, points) {
   return { v: 1, points, rows: [...rows.filter((r) => r.t !== row.t), merged].sort((a, b) => a.t - b.t).slice(-HISTORY_MAX) };
 }
 
-// The last `n` hours of that record with only the chain levels, for the page's "last 48 hours" card: a few
-// kilobytes instead of the season's file. A day more than the card shows, so a late refresh leaves no gap.
-export const PAST_ROWS = 72;
-export function recentChain(hist, n = PAST_ROWS) {
-  return { v: 1, rows: (hist?.rows || []).slice(-n).map((r) => ({ t: r.t, e: r.e ?? null, w: r.w ?? null })) };
-}
-
 // ---------- measured snow (SNOTEL) ----------
 // NRCS SNOTEL stations report snow depth, snow water equivalent and air temperature every hour, in inches
 // and °F, stamped in Pacific Standard Time all year. From the answer of the AWDB data service for one or
