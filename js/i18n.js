@@ -1,6 +1,6 @@
 export const STR = {
   zh: {
-    tabs: { verdict: '建议', weather: '沿途', roads: '路况', resort: '雪场' },
+    tabs: { verdict: '建议', roads: '路况', resort: '雪场' }, wxTitle: '路上现在的天气', wxNow: '现在', wxPast: '过去 24 小时', wxNext: '未来 24 小时', wxNote: '从上到下是开车经过的顺序，后两栏是降雪量，红色的气温是冰点以下。来自 NWS 预报。你那一趟经过时的天气看“建议”页，山上看“雪场”页。',
     go: '可以出发', caution: '可以去，要小心', nogo: '别去',
     goSub: '路上没有会拦住你的东西。', cautionSub: '能走，但下面标黄的几项要留意。', nogoSub: '下面标红的任意一项都足以让这趟不值得。',
     out: '去程', back: '返程', now: '现在出发', pick: '选时间', today: '今天', tomorrow: '明天',
@@ -74,7 +74,7 @@ export const STR = {
     },
     daily7: '7 天预报', hourly: '逐小时', day: '日期', hiLo: '高 / 低', snow: '降雪', ratio: '雪水比', precip: '降水',
     elevNote: 'NWS 网格海拔 {v}', updated: '更新于', source: '来源', noData: '暂无数据',
-    wxSnowNote: '这里是开车经过的各点，来自 NWS 预报，和“建议”页的结论用的是同一份。山上的天气和降雪看“雪场”页。',
+    
     mapTitle: '地图', mapTraffic: '拥堵', mapTrafficNote: '拥堵图层来自 TomTom 实时车流：绿色畅通，黄色缓行，红色拥堵，深红基本停滞。', mapInc: 'CHP 事故', mapClos: '车道关闭', mapCams: '摄像头', mapFood: '饭店', mapNone: '无管制', mapClosed: 'R3 / 关闭', mapNote: '管制路段按相邻检查点之间的区间近似标出。点一下地图后可用滚轮缩放。', mapFail: '地图加载失败',
     pastTitle: '过去 48 小时', pastSince: '{lv} 从{when}开始，已持续 {n} 小时', pastClear: '{when}起无管制，已 {n} 小时', pastAll: '过去 48 小时一直是{lv}', pastFrom: '{lv}（记录从{when}开始）', pastClosed: '封闭', pastNote: '每小时一格，最右边是现在；柱子越高管制越严。记的是整条路上最严的等级，哪一段在管制看上面的管制点。',
     chainTitle: '链条管制点', chainDir: '{dir}方向，自西向东', east: '东行', west: '西行', altTitle: '备选路线', altNone: '无管制', altMax: '最高 R{n}', altClosed: '有路段关闭', altNA: '无法确认',
@@ -119,7 +119,7 @@ export const STR = {
     dest: '目的地', refresh: '刷新', dataAt: '数据', chainLive: '链条', ago: '{v}前', min: '分钟', hr: '小时', justNow: '刚刚', loading: '加载中…', loadFail: '数据加载失败', srcStaleTag: '沿用 {v}的数据', offline: '离线 · 显示的是{when}的数据（{ago}）', srcs: '数据来源：Caltrans、CHP、NWS、TomTom。估算仅供参考，上路前以官方信息为准。',
   },
   en: {
-    tabs: { verdict: 'Verdict', weather: 'En route', roads: 'Roads', resort: 'Resort' },
+    tabs: { verdict: 'Verdict', roads: 'Roads', resort: 'Resort' }, wxTitle: 'Weather on the road now', wxNow: 'Now', wxPast: 'Last 24 h', wxNext: 'Next 24 h', wxNote: 'Top to bottom in the order you drive; the last two columns are snowfall, and a red temperature is at or below freezing. From the NWS forecast. For the weather as you pass on your trip see the Verdict tab; for the mountain, the Resort tab.',
     go: 'Good to go', caution: 'Go, with care', nogo: "Don't go",
     goSub: 'Nothing on the road should stop you.', cautionSub: 'Drivable, but watch the amber items below.', nogoSub: 'Any red item below is enough to skip this trip.',
     out: 'Outbound', back: 'Return', now: 'Leave now', pick: 'Pick a time', today: 'Today', tomorrow: 'Tomorrow',
@@ -193,7 +193,7 @@ export const STR = {
     },
     daily7: '7-day forecast', hourly: 'Hourly', day: 'Day', hiLo: 'High / low', snow: 'Snow', ratio: 'Snow ratio', precip: 'Precip',
     elevNote: 'NWS grid elevation {v}', updated: 'Updated', source: 'Source', noData: 'No data',
-    wxSnowNote: 'These are the places you drive through, from the NWS forecast, the same one the verdict uses. For weather and snow on the mountain see the Resort tab.',
+    
     mapTitle: 'Map', mapTraffic: 'Traffic', mapTrafficNote: 'Traffic layer is TomTom live flow: green free-flowing, yellow slow, red congested, dark red near standstill.', mapInc: 'CHP incidents', mapClos: 'Lane closures', mapCams: 'Cameras', mapFood: 'Food', mapNone: 'No controls', mapClosed: 'R3 / closed', mapNote: 'Controlled stretches are approximated as the span between neighbouring checkpoints. Click the map to enable scroll-wheel zoom.', mapFail: 'Map failed to load',
     pastTitle: 'Last 48 hours', pastSince: '{lv} since {when}, {n} h so far', pastClear: 'No controls since {when}, {n} h', pastAll: '{lv} for all of the last 48 hours', pastFrom: '{lv} (the record starts {when})', pastClosed: 'Closed', pastNote: 'One bar an hour, now at the right; taller is stricter. It is the strictest level anywhere on the road: the checkpoints above say where.',
     chainTitle: 'Chain control points', chainDir: '{dir}, west to east', east: 'Eastbound', west: 'Westbound', altTitle: 'Alternate routes', altNone: 'No controls', altMax: 'Up to R{n}', altClosed: 'Closed section', altNA: 'Cannot confirm',

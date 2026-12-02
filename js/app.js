@@ -26,7 +26,6 @@ const S = {
   direction: store.get('direction', 'out'),
   depart: 'now', // or { day, h }
   tab: (location.hash || '#verdict').slice(1),
-  wxPoint: null,
   snowDay: null, // the day the snowfall forecast shows in detail (a day key); null: none open
   snowLevel: 0, // which elevation the snowfall forecast shows: 0 top, 1 middle, 2 base
   data: null,
@@ -43,7 +42,8 @@ const dest = () => DESTINATIONS.find((d) => d.id === S.destId) || DESTINATIONS[0
 // Another destination: its own data file is loaded, and what belonged to the last one is dropped.
 function switchDest(id) { destroyMap(); setPref('destId', id); store.set('dest', id); S.data = null; S.chainLiveAt = null; S.camsLoaded.clear(); loadData(); }
 const nm = (o) => (typeof o === 'string' ? o : o[S.lang] || o.en);
-const TABS = ['verdict', 'weather', 'roads', 'resort'];
+const TABS = ['verdict', 'roads', 'resort'];
+if (S.tab === 'weather') S.tab = 'roads'; // an old link to the tab that is now a card there
 if (!TABS.includes(S.tab)) S.tab = 'verdict';
 // A saved destination that no longer exists would ask for a data file that is not there.
 if (!DESTINATIONS.some((d) => d.id === S.destId)) S.destId = DESTINATIONS[0].id;
@@ -254,6 +254,7 @@ const CARD_IC = {
   along: '<path d="M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25"/><path d="M8 16h.01M8 20h.01M12 18h.01M12 22h.01M16 16h.01M16 20h.01"/>',
   daily: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   hourly: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  wx: '<path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 11.5 3.75 3.75 0 0 0 7 19z"/>',
   map: '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/>',
   chain: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   past: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l-4 2"/>',
@@ -330,7 +331,7 @@ function render() {
   // Keep the live map element across re-renders so tiles and the current view are not thrown away.
   const keep = MAP.map ? $('#map') : null;
   const view = viewState(m);
-  m.innerHTML = withFoldAll({ verdict: viewVerdict, weather: viewWeather, roads: viewRoads, resort: viewResort }[S.tab]());
+  m.innerHTML = withFoldAll({ verdict: viewVerdict, roads: viewRoads, resort: viewResort }[S.tab]());
   viewState(m, view);
   const slot = $('#map');
   if (slot && keep) { slot.replaceWith(keep); drawMap(); } else if (slot) initMap(); else destroyMap();
@@ -344,7 +345,7 @@ function viewState(m, old) {
   const sc = [...m.querySelectorAll(SCROLLERS)];
   const dt = [...m.querySelectorAll('details')];
   if (!old) return { sig: m.dataset.view, left: sc.map((x) => x.scrollLeft), open: dt.map((x) => x.open) };
-  m.dataset.view = `${S.tab}|${S.destId}|${S.wxPoint}`; // what is on the page from now on
+  m.dataset.view = `${S.tab}|${S.destId}`; // what is on the page from now on
   if (old.sig !== m.dataset.view || old.left.length !== sc.length || old.open.length !== dt.length) {
     // a new view: its row of chips starts with the picked one in sight
     for (const on of m.querySelectorAll('.chips .on')) { const row = on.parentElement; const x = on.offsetLeft - row.offsetLeft; if (x + on.offsetWidth > row.clientWidth) row.scrollLeft = x - 16; }
@@ -552,7 +553,7 @@ function viewVerdict() {
   const light = sun ? [{ key: 'light', level: 'info', msg: !sun.dark.length ? 'lightDay' : sun.before ? 'lightBefore' : 'lightAfter', v: sun }] : [];
   const factors = [...ev.factors, ...light].sort((a, b) => order[a.level] - order[b.level]).map((f) => {
     const tag = f.staleAt ? fAgo(f.staleAt) : ['chain', 'incidents'].includes(f.key) || f.msg === 'driveLive' || f.msg === 'driveDetour' ? liveTag(f.key === 'chain' && S.chainLiveAt) : f.msg === 'driveFc' ? t('fcTag') : ['snow', 'ice', 'alerts', 'wind', 'lift', 'ev'].includes(f.key) ? t('fcTag') : '';
-    const link = { chain: '#roads', closures: '#roads', incidents: '#roads', snow: '#weather', ice: '#weather', lift: '#resort', drive: '#roads' }[f.key];
+    const link = { chain: '#roads', closures: '#roads', incidents: '#roads', snow: '#roads', ice: '#roads', lift: '#resort', drive: '#roads' }[f.key];
     return `<li class="${f.level}">${dot(f.level)}<div><div class="ft">${t('f.' + f.key)}${tag ? `<span class="tag">${tag}</span>` : ''}${link ? `<a class="more" href="${link}">›</a>` : ''}</div><div class="fm">${factorText(f)}${f.staleAt ? ` <span class="muted">${t('m.srcStale', { v: fAgo(f.staleAt) })}</span>` : ''}</div></div></li>`;
   }).join('');
 
@@ -593,42 +594,29 @@ function weekHtml() {
   return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}</p>`;
 }
 
-// ----- weather -----
-function viewWeather() {
+// Weather on the road right now, a card on the roads tab: for each place you drive through (in driving order)
+// the temperature and what is falling this hour, the snow of the last 24 hours (what may still lie on the
+// road) and of the next 24. From the NWS forecast, the one the verdict uses; the hours gone by are the ones
+// the fetch script kept. The weather of a trip at the hour you pass is the verdict tab's, the mountain the
+// resort tab's.
+function wxCard() {
   const d = dest();
-  // The points you drive through; the mountain itself is the resort tab's. It opens on the highest of them.
-  const pts = d.route.points.filter((p) => p.role !== 'resort' && p.role !== 'origin');
-  if (!S.wxPoint || !pts.find((p) => p.id === S.wxPoint)) S.wxPoint = pts.reduce((b, p) => ((S.data.weather[p.id]?.elevM ?? -1) > (S.data.weather[b.id]?.elevM ?? -1) ? p : b), pts[0]).id;
-  const w = S.data.weather[S.wxPoint];
-  const chips = `<div class="chips">${pts.map((p) => `<button data-act="wx" data-v="${p.id}" class="${p.id === S.wxPoint ? 'on' : ''}">${esc(nm(p.name))}</button>`).join('')}</div>`;
-  if (!w) return chips + `<p class="muted pad">${t('noData')}</p>`;
-  const days = L.daily(S.data, S.ix, S.wxPoint);
-  const maxSnow = Math.max(25, ...days.map((x) => x.snow));
-  const dailyHtml = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('hiLo')}</th><th class="wide">${t('snow')} · NWS</th><th>${t('snowLevel')}</th><th>${t('gust')}</th><th>${t('precip')}</th></tr></thead><tbody>${days.map((x) => `<tr>
-    <th>${fDay(x.day)}${x.h0 >= 3 ? `<small>${t('fromH', { h: fHour(x.h0) })}</small>` : x.h1 < 21 ? `<small>${t('toH', { h: fHour(x.h1) })}</small>` : ''}</th><td>${fT0(x.hi)} / ${fT0(x.lo)}</td>
-    <td class="wide"><div class="bar"><i style="width:${Math.round((x.snow / maxSnow) * 100)}%"></i><span>${x.snow > 0 ? fSnow(x.snow) : '–'}</span></div></td>
-    <td>${x.slLo == null ? '–' : x.slHi - x.slLo < 150 ? fElev(x.slLo) : `${fElev(x.slLo).replace(/ \w+$/, '')}–${fElev(x.slHi)}`}</td><td>${fWind(x.gust)}</td><td>${x.qpf >= 0.1 ? fRain(x.qpf) : '–'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">${t('wxSnowNote')}</p>`;
-
-  const hrs = S.ix.hours.filter((h) => h.ms >= Date.now() - 36e5 && w.temp[h.i] != null);
-  const maxRate = Math.max(10, ...hrs.map((h) => w.snow[h.i] || 0));
-  const elev = w.elevM;
-  const hourly = `<div class="hours">${hrs.map((h) => {
-    const sn = w.snow[h.i] || 0;
-    const sl = w.snowLevel[h.i];
-    const below = sl != null && elev != null && sl <= elev;
-    return `<div class="hcol ${h.h === 0 ? 'newday' : ''} ${h.h < 6 || h.h >= 18 ? 'night' : ''}">
-      <div class="hd">${h.h === 0 || h === hrs[0] ? fDay(h.day) : ''}</div><div class="hh">${fHour(h.h)}</div>
-      <div class="ht">${fT0(w.temp[h.i])}</div>
-      <div class="hbar"><i style="height:${Math.round((sn / maxRate) * 100)}%"></i></div>
-      <div class="hs">${sn >= 0.3 ? fSnow(sn).replace(' cm', '') : (w.qpf[h.i] || 0) > 0.1 ? '🌧' : ''}</div>
-      <div class="hl ${below ? 'below' : ''}">${sl == null ? '' : S.lu === 'imp' ? (sl * 3.28084 / 1000).toFixed(1) + 'k' : Math.round(sl / 10) * 10}</div>
-      <div class="hg">${w.gust[h.i] == null ? '' : Math.round(S.lu === 'imp' ? w.gust[h.i] / 1.609 : w.gust[h.i])}</div>
-    </div>`;
-  }).join('')}</div>
-  <div class="legend"><span>${t('temp')}</span><span class="k snow">${t('snow')} (${S.lu === 'imp' ? 'in' : 'cm'}/h)</span><span>${t('snowLevel')} (${S.lu === 'imp' ? '×1000 ft' : 'm'})</span><span>${t('gust')} (${S.lu === 'imp' ? 'mph' : 'km/h'})</span></div>`;
-
-  return chips + `<p class="note pad0">${t('elevNote', { v: fElev(elev) })} · ${t('source')}: NWS ${esc(w.office)} · ${t('updated')} ${fWhen(Date.parse(w.updated))}</p>` + card('daily', t('daily7'), dailyHtml) + card('hourly', t('hourly'), hourly);
+  const pts = d.route.points.filter((p) => p.role !== 'resort' && p.role !== 'origin' && S.data.weather[p.id]);
+  if (!pts.length) return '';
+  const now = Math.round((Date.now() - S.data.t0) / 36e5);
+  const val = (w, f, i) => (i >= 0 ? w[f][i] : w[f + 'Past']?.[w[f + 'Past'].length + i]) ?? null;
+  const sum = (w, a, b) => { let s = 0; let n = 0; for (let i = a; i < b; i++) { const v = val(w, 'snow', i); if (v != null) { s += v; n++; } } return n >= 12 ? s : null; };
+  const cls = (mm) => (mm >= L.TH.snowHeavy * 6 ? 'bad' : mm >= 25.4 ? 'warn' : '');
+  const rows = pts.map((p) => {
+    const w = S.data.weather[p.id];
+    const temp = val(w, 'temp', now);
+    const sn = val(w, 'snow', now) || 0;
+    const rain = !sn && (val(w, 'qpf', now) || 0) > 0.1;
+    const [past, next] = [sum(w, now - 24, now), sum(w, now, now + 24)];
+    const cell = (v) => `<td class="${v == null ? '' : cls(v)}">${v == null ? '–' : v >= 2.5 ? fSnow(v) : '0'}</td>`;
+    return `<tr><th>${esc(nm(p.name))}<small>${fElev(w.elevM)}</small></th><td><b class="${temp != null && temp <= 0 ? 'ice' : ''}">${fT0(temp)}</b> ${sn >= 0.3 ? `🌨 ${fSnow(sn)}/h` : rain ? '🌧' : ''}</td>${cell(past)}${cell(next)}</tr>`;
+  }).join('');
+  return card('wx', t('wxTitle'), `<div class="tablewrap"><table class="daily wxnow"><thead><tr><th></th><th>${t('wxNow')}</th><th>${t('wxPast')}</th><th>${t('wxNext')}</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note">${t('wxNote')}</p>`, `<span class="tag">${t('fcTag')}</span>`);
 }
 
 // ----- roads -----
@@ -747,7 +735,7 @@ function viewRoads() {
   // The map as the overview, then by how much each one can change the trip: what can stop you, the ways round, the nice-to-haves.
   return dirSeg + card('map', `${r.label} ${t('mapTitle')}`, mapHtml) +
     card('chain', `${roads.map((k) => k.label).join(' + ')} ${t('chainTitle')}`, chain, `<span class="tag">${S.chainLiveAt ? liveTag(S.chainLiveAt) : fAgo(S.data.generatedAt)}</span>${st('chain')}`) + card('past', `${roads.map((k) => k.label).join(' + ')} ${roads.length > 1 ? t(S.direction) : dirLabel} · ${t('pastTitle')}`, folded.has('past') ? '' : pastHtml()) + signCard + card('inc', t('incTitle'), inc, st('incidents')) + card('clos', t('closTitle'), clos, st('closures')) +
-    card('alts', t('altTitle'), alts) + card('cams', t('camTitle'), cams, st('cams')) + foodCard + `<p class="note pad0">${t('srcTextNote')} · ${t('chainDir', { dir: dirLabel })}</p>`;
+    wxCard() + card('alts', t('altTitle'), alts) + card('cams', t('camTitle'), cams, st('cams')) + foodCard + `<p class="note pad0">${t('srcTextNote')} · ${t('chainDir', { dir: dirLabel })}</p>`;
 }
 
 // ----- resort -----
@@ -1137,7 +1125,6 @@ document.addEventListener('click', (e) => {
     case 'wk': { const [dir, day, h] = v.split('|'); setPref('direction', dir); S.depart = { day, h: +h }; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     case 'hour': S.depart = { day: S.depart === 'now' ? L.dayKey(Date.now()) : S.depart.day, h: +v }; break;
     case 'alertGo': { const ms = alerts.plan(S.destId, S.direction)?.departMs; if (ms) S.depart = { day: L.dayKey(ms), h: L.hourOf(ms) }; break; } // the watched departure, from the green tag
-    case 'wx': S.wxPoint = v; break;
     case 'snowLevel': S.snowLevel = +v; break;
     case 'snowDay': S.snowDay = S.snowDay === v ? null : v; break; // a second tap closes it
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
@@ -1204,7 +1191,8 @@ document.addEventListener('change', (e) => {
   render();
 });
 window.addEventListener('hashchange', () => {
-  const k = location.hash.slice(1);
+  let k = location.hash.slice(1);
+  if (k === 'weather') k = 'roads'; // an old link to the tab that is now a card there
   if (TABS.includes(k)) { S.tab = k; render(); window.scrollTo(0, 0); liveChain(); }
 });
 account.subscribe(() => { if ($('#dlg').open && $('#token') == null && $('#dlg h3')) openSettings(); });
