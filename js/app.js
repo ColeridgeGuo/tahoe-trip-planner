@@ -774,7 +774,8 @@ const SEASON = { data: null, at: 0, loading: null };
 function loadSeason() {
   if (SEASON.loading || Date.now() - SEASON.at < 30 * 6e4) return;
   SEASON.loading = fetch(`data/season.json?ts=${Math.floor(Date.now() / 36e5)}`, { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null), () => null)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null) // no network, or a body that does not read: try again later
     .then((j) => { const had = SEASON.data; SEASON.data = j?.stations ? j : SEASON.data; SEASON.at = Date.now(); SEASON.loading = null; if (SEASON.data !== had && S.tab === 'resort' && S.data) softRender(); });
 }
 // One station's record under the readings: how much the depth rose over the last days and the season, the
