@@ -1293,7 +1293,15 @@ document.addEventListener('click', (e) => {
     case 'snowLevel': S.snowLevel = +v; break;
     case 'obsSt': S.obsSt = +v; break;
     case 'smap': S.smap = v; break;
-    case 'snowDay': S.snowDay = S.snowDay === v ? null : v; break; // a second tap closes it
+    case 'snowDay': { // a second tap closes it
+      S.snowDay = S.snowDay === v ? null : v;
+      if (!S.snowDay) break;
+      if (folded.delete('snowDay')) store.set('folded', [...folded]); // a day was asked for: its card opens even if it was left folded
+      render();
+      const top = $('.card[data-k="snowDay"]')?.getBoundingClientRect().top; // and comes into view when it is at the very bottom or below
+      if (top > innerHeight - 160) window.scrollBy({ top: top - innerHeight * 0.45, behavior: 'smooth' });
+      return;
+    }
     case 'quotaSeen': store.set('quotaSeen', b.dataset.v); renderChrome(); return;
     case 'refresh': b.classList.add('spin'); chainForce = true; loadData(); if (account.hasToken()) account.sync(); return;
     case 'settings': t = makeT(S.lang); return openSettings();
