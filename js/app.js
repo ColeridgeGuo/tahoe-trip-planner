@@ -477,7 +477,7 @@ const fGap = (min) => (min < 60 ? (S.lang === 'zh' ? `${min} 分钟` : `${min} m
 const foodCls = (o) => (o.state === 'open' ? 'ok' : o.state === 'closing' ? 'caution' : 'na');
 // Background refreshes must not reload live streams.
 function softRender() {
-  if (S.tab === 'resort' && S.camsLoaded.size) return renderChrome();
+  if (S.tab === 'resort' && S.camsLoaded.size) { renderChrome(); drawSmap(); return; } // the map still takes the new radar picture
   render();
 }
 
