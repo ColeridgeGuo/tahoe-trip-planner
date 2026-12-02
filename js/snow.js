@@ -252,7 +252,8 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
 // files before had it hour by hour. Each file hands the hours gone by on to the next (`past`), so an evening
 // that passes across several fetches is still whole the next morning.
 //   past    { t0, snow: [level][hour] } mm, the hours from yesterday's closing to this forecast's first
-//   before  { day, mm: [top, mid, base] }: of those, what counts for the first day (up to today's closing)
+//   before  { day, mm: [top, mid, base], eve }: of those, what counts for the first day (up to today's
+//           closing) and, in `eve`, what has fallen since: this evening so far, which is tomorrow's
 // Null without a last file.
 export function carryBefore(prev, r) {
   const ph = prev?.hourly;
@@ -267,7 +268,8 @@ export function carryBefore(prev, r) {
     return (ms < ph.t0 ? prev.past && at(prev.past, li, ms) : at(ph, li, ms)) || 0;
   }));
   const mm = snow.map((row) => r1(row.reduce((s, v, k) => s + (k < 24 ? v : 0), 0)));
-  return { past: { t0: from, snow }, before: { day: r.days[0].day, mm } };
+  const eve = snow.map((row) => r1(row.reduce((s, v, k) => s + (k >= 24 ? v : 0), 0)));
+  return { past: { t0: from, snow }, before: { day: r.days[0].day, mm, eve } };
 }
 
 // `last` is the file this one replaces, for carryBefore.
@@ -480,7 +482,8 @@ export function powder(r, d, li) {
   const y = r.days[d];
   if (!y?.parts || y.snow[li] == null) return null;
   // the evening before: the day before's last part, or for the first day what the forecast no longer holds
-  const eve = d > 0 ? r.days[d - 1]?.parts?.[li][2] ?? 0 : r.before && r.before.day === y.day ? r.before.mm?.[li] ?? 0 : 0;
+  const gone = r.before && r.before.day === r.days[0].day ? r.before : null;
+  const eve = d > 0 ? (r.days[d - 1]?.parts?.[li][2] ?? 0) + (d === 1 ? gone?.eve?.[li] ?? 0 : 0) : gone?.mm?.[li] ?? 0;
   const fresh = r1(y.parts[li][0] + y.parts[li][1] + eve);
   const ratio = y.swe?.[li] >= 1 && y.snow[li] >= SNOW_DAY ? y.snow[li] / y.swe[li] : null;
   if (fresh < SNOW_DAY) return { stars: 0, fresh, ratio, why: [] };

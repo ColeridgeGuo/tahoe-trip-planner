@@ -379,6 +379,11 @@ describe('the powder score', () => {
     let f = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - 18 * H); // 14 h yesterday
     for (let h = -17; h <= 0; h++) f = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, f);
     assert.equal(f.resorts[dest.id].before.mm[0], 176);
+    // at 20 h the evening so far is already tomorrow's: 4 hours gone, 4 to come, then 16 of tomorrow
+    let e = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - 18 * H);
+    for (let h = -17; h <= -12; h++) e = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, e);
+    assert.equal(e.resorts[dest.id].before.eve[0], 44);
+    assert.equal(SN.powder(e.resorts[dest.id], 1, 0).fresh, 88 + 176);
     // and a file from late yesterday read today keeps the part of the evening it had already passed
     let g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - 18 * H);
     for (let h = -17; h <= -12; h++) g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, g); // to 20 h
