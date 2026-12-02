@@ -128,7 +128,7 @@ flowchart LR
 - 车程来自 TomTom（密钥放在 `TOMTOM_KEY` secret 里）：实时车程每 30 分钟一次，未来 24 小时按小时（最近 3 小时每小时刷新，其余每 12 小时刷新），之后到第 8 天每 2 小时一个点（每天刷新一次）。合计每天约 506 次请求，每月约 15,700 次，免费的 Routing API 额度是每月 20,000 次。
 - 每个车程还带有开到沿途各点（Sacramento、Placerville、Kyburz、Echo Summit）的时刻，是从 TomTom 返回的路线上读出来的，所以某个点显示的天气就是你开到那里时的天气。这不多花请求。所选路线不经过的点（TomTom 有时走 Stockton 而不走 Sacramento）按前后两点之间估算。
 - TomTom 对之后出发给的车程是那个小时的平常路况，不知道下雪。预报显示经过时在下雪或路面有积雪时，页面会在车程和到达时间旁边加一个山口路段的估计范围（`TH.snowDelay`：多 10 到 30 分钟，按 2026 年 11 月 18 到 20 日那场雪的实测；不含临时拦车，页面上另有文字说明）。TomTom 的数字、沿途各点的时刻和结论都不因此改变。现在出发且链条管制已经在执行时，实时车程保持原样。
-- `data/<目的地>.json` 里有 `tomtom`：今天（按 UTC 日）已发的请求数、昨天的总数，以及本月相对 20,000 额度的计数（`monthN`、`quota`，`from` 是本月开始计数的那天），运行日志里也会打印。页面页脚显示本月用量。用到额度的 80% 时、以及超过额度时，页面各显示一次横幅，登记了变化提醒的设备各收到一条通知（`scripts/notify.mjs` 的 `quotaNote`）。这里只统计抓取脚本发出的请求，准确数字以 TomTom 后台为准。
+- `data/<目的地>.json` 里有 `tomtom`：今天（按 UTC 日）已发的请求数、昨天的总数，以及本月相对 20,000 额度的计数（`monthN`、`quota`，`from` 是本月开始计数的那天），运行日志里也会打印。页面的设置里显示本月用量。用到额度的 80% 时、以及超过额度时，页脚也会显示，页面各显示一次横幅，登记了变化提醒的设备各收到一条通知（`scripts/notify.mjs` 的 `quotaNote`）。这里只统计抓取脚本发出的请求，准确数字以 TomTom 后台为准。
 
 </details>
 
@@ -187,7 +187,7 @@ flowchart LR
 
 1. Fork 这个仓库。仓库 → Settings → Pages → Source 选 **GitHub Actions**。
 2. 仓库 → Settings → Secrets and variables → Actions：添加 `TOMTOM_KEY`（可选；没有的话页面用固定车程）。
-3. 要用变化提醒，再添加 secret `ALERT_GIST_ID`（同步连上后，这个 ID 显示在页面的设置 → 变化提醒里）。iPhone 上要先把页面添加到主屏幕才能收到通知。
+3. 要用变化提醒，再添加 secret `ALERT_GIST_ID`（保存 GitHub 令牌后，这个 ID 显示在页面的设置 → 变化提醒里）。iPhone 上要先把页面添加到主屏幕才能收到通知。
 4. 推送到 `main`。第一次运行就会部署站点。
 5. 让外部 cron-job 每 15 分钟调用一次工作流的 `workflow_dispatch` 接口（`POST /repos/<owner>/<repo>/actions/workflows/deploy.yml/dispatches`，内容 `{"ref":"main"}`，令牌要有 Actions 写权限）。
 6. 在同一个 cron-job 服务里再加一个任务，在每小时的 7、22、37、52 分调用 `POST /repos/<owner>/<repo>/actions/workflows/watchdog.yml/dispatches`，内容和令牌同上。建议把两个任务的失败通知都打开。
