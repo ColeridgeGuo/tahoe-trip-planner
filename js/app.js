@@ -1085,7 +1085,7 @@ function viewResort() {
   // Everything about the mountain: the forecast (a day opens with its snow, wind, wind-hold risk and what to
   // wear), what the stations measured, the cameras.
   const [snow, day] = snowCards(d);
-  return snow + day + smapCard() + obsCard + card('rcams', t('resortCams'), cams);
+  return snow + day + obsCard + smapCard() + card('rcams', t('resortCams'), cams);
 }
 
 // ----- dialogs -----
