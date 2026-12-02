@@ -741,8 +741,10 @@ function viewRoads() {
   const foodList = (list) => (many ? legs.map((g) => `<h3 class="leg">${esc(g.title)} · ${g.rows.length}</h3>${foodRows(g.rows, true)}`).join('') : foodRows(list));
   // Leaving in the small hours every place is shut on arrival: one line says so and the list is folded.
   const noneOpen = !anyOpen;
+  // a place whose hours were never entered is not known to be shut: the line says so rather than "all shut"
+  const unknown = stops.filter((x) => x.open.state === 'unknown').length;
   const food = noneOpen
-    ? `<p class="muted">${t('food.noneOpen')}</p><details><summary>${t('food.showAll', { n: stops.length })}</summary>${foodList(shown)}</details><p class="note">${t('food.note')}</p>`
+    ? `<p class="muted">${unknown ? t('food.noneSure', { n: unknown }) : t('food.noneOpen')}</p><details><summary>${t('food.showAll', { n: stops.length })}</summary>${foodList(shown)}</details><p class="note">${t('food.note')}</p>`
     : (many ? `<div class="chips"><button data-act="foodOpen" class="${S.foodOpenOnly ? 'on' : ''}" aria-pressed="${!!S.foodOpenOnly}">${t('food.openOnly')}</button></div>` : '') +
     (shown.length ? foodList(shown) : `<p class="muted">${t('food.noneOpen')}</p>`) + `<p class="note">${t('food.note')}</p>`;
   const foodCard = stops.length ? card('food', t('food.title'), food, `<span class="tag">${S.depart === 'now' ? t('food.fromNow') : t('food.from', { when: fWhen(departMs()) })}</span>`) : '';
