@@ -2,7 +2,7 @@ export const STR = {
   zh: {
     tabs: { verdict: '建议', roads: '路况', resort: '雪场' }, wxTitle: '路上现在的天气', wxNow: '现在', wxPast: '过去 24 小时', wxNext: '未来 24 小时', wxNote: '从上到下是开车经过的顺序，后两栏是降雪量，红色的气温是冰点以下。来自 NWS 预报。你那一趟经过时的天气看“建议”页，山上看“雪场”页。',
     go: '可以出发', caution: '可以去，要小心', nogo: '别去',
-    cautionSub: '能走，但下面标黄的几项要留意。', nogoSub: '下面标红的任意一项都足以让这趟不值得。',
+    goSub: '路上没有会拦住你的东西。', cautionSub: '能走，但下面标黄的几项要留意。', nogoSub: '下面标红的任意一项都足以让这趟不值得。',
     out: '去程', back: '返程', now: '现在出发', pick: '选时间', today: '今天', tomorrow: '明天',
     nightTip: '经过时天是黑的', departAt: '出发', arriveAt: '预计到达', snowLater: '雪天估计再晚 {a}–{b} 分钟', basis: '依据', foldAll: '全部折叠', unfoldAll: '全部展开', liveTag: '实时', fcTag: '预报', refOnly: '当前状态，仅供参考',
     driveLabel: '车程', stripTitle: '这一天几点出发',
@@ -127,7 +127,7 @@ export const STR = {
   en: {
     tabs: { verdict: 'Verdict', roads: 'Roads', resort: 'Resort' }, wxTitle: 'Weather on the road now', wxNow: 'Now', wxPast: 'Last 24 h', wxNext: 'Next 24 h', wxNote: 'Top to bottom in the order you drive; the last two columns are snowfall, and a red temperature is at or below freezing. From the NWS forecast. For the weather as you pass on your trip see the Verdict tab; for the mountain, the Resort tab.',
     go: 'Good to go', caution: 'Go, with care', nogo: "Don't go",
-    cautionSub: 'Drivable, but watch the amber items below.', nogoSub: 'Any red item below is enough to skip this trip.',
+    goSub: 'Nothing on the road should stop you.', cautionSub: 'Drivable, but watch the amber items below.', nogoSub: 'Any red item below is enough to skip this trip.',
     out: 'Outbound', back: 'Return', now: 'Leave now', pick: 'Pick a time', today: 'Today', tomorrow: 'Tomorrow',
     nightTip: 'Dark when you pass', departAt: 'Depart', arriveAt: 'Arrive about', snowLater: 'snow: {a}–{b} min later (estimate)', basis: 'Why', foldAll: 'Collapse all', unfoldAll: 'Expand all', liveTag: 'Live', fcTag: 'Forecast', refOnly: 'Current status, for reference only',
     driveLabel: 'Drive', stripTitle: 'When to leave that day',
