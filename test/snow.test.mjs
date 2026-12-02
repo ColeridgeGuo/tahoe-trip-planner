@@ -298,3 +298,73 @@ describe('the snow worth a sentence', () => {
     assert.equal(SN.snowStory(wet, 0).wet, true);
   });
 });
+
+describe('a day in detail', () => {
+  // 1 mm of water an hour from every model at -5 °C: 11 mm of snow an hour at the top
+  const r = SN.resortSnow(dest, SN.omSeries(answer(() => 1), DESTINATIONS)[dest.id], NOW);
+  test('a day in three parts: before the lifts, lift hours, after', () => {
+    const y = r.days[1];
+    assert.deepEqual(y.parts[0].map(Math.round), [8, 8, 8].map((h) => Math.round(h * y.snow[0] / 24)));
+    assert.ok(Math.abs(y.parts[0].reduce((s, v) => s + v, 0) - y.snow[0]) < 0.5);
+    // today began at 8: nothing left of the hours before the lifts
+    assert.equal(r.days[0].parts[0][0], 0);
+    assert.ok(r.days[0].parts[0][1] > 0);
+  });
+  test('the day\'s high and low per level, warmer lower down', () => {
+    assert.equal(r.days[1].tHi[0], -5);
+    assert.equal(r.days[1].tLo[0], -5);
+    assert.ok(r.days[1].tHi[2] > r.days[1].tHi[0]);
+  });
+  test('wind, gusts and cloud come from the models that have them', () => {
+    const a = answer(() => 1);
+    for (const place of a) for (const m of SN.SNOW_MODELS) if (m.om) {
+      place.hourly[`wind_speed_10m_${m.om}`] = place.hourly.time.map(() => 20);
+      place.hourly[`wind_gusts_10m_${m.om}`] = place.hourly.time.map((_, i) => (i === 40 ? 90 : 30));
+      place.hourly[`cloud_cover_${m.om}`] = place.hourly.time.map(() => 80);
+    }
+    const w = SN.resortSnow(dest, SN.omSeries(a, DESTINATIONS)[dest.id], NOW);
+    assert.equal(w.days[1].wind, 20);
+    assert.equal(w.days[1].cloud, 80);
+    assert.equal(w.days[1].gust, 90); // hour 40 from midnight UTC is 8 in the morning of the next Pacific day
+    assert.equal(w.days[2].gust, 30);
+    assert.equal(w.hourly.gust.length, SN.SNOW_HOURS);
+    assert.equal(w.hourly.wind[0], 20);
+    // without them the day still stands
+    assert.equal(r.days[1].gust, null);
+    assert.equal(r.hourly.cloud[0], null);
+  });
+  test('wind chill below 10 °C in wind, the temperature itself otherwise', () => {
+    assert.equal(SN.feels(-5, 0), -5);
+    assert.equal(SN.feels(15, 40), 15);
+    assert.ok(Math.abs(SN.feels(-10, 30) - -19.5) < 0.3);
+    assert.equal(SN.feels(null, 30), null);
+  });
+});
+
+describe('the powder score', () => {
+  const day = (parts, o = {}) => ({ snow: [parts.reduce((s, v) => s + v, 0)], swe: [parts.reduce((s, v) => s + v, 0) / 10], rain: [0], gust: 20, parts: [parts], ...o });
+  const score = (days, d = days.length - 1) => SN.powder({ days }, d, 0);
+  test('stars from the snow on the ground while the lifts run, the evening before included', () => {
+    assert.equal(score([day([0, 10, 0])]).stars, 0);
+    assert.equal(score([day([20, 20, 0])]).stars, 2);
+    assert.equal(score([day([50, 50, 100])]).stars, 3);
+    assert.equal(score([day([0, 0, 160]), day([0, 0, 0])]).stars, 4);
+    assert.equal(score([day([0, 0, 160]), day([0, 0, 0])]).fresh, 160);
+    assert.equal(score([day([200, 200, 0])]).stars, 5);
+    // snow after the lifts close is the next day's
+    assert.equal(score([day([0, 0, 300])]).stars, 0);
+  });
+  test('wind, wet snow and rain take stars away; dry snow alone adds none', () => {
+    assert.deepEqual(score([day([100, 100, 0], { gust: 85 })]), { stars: 3, fresh: 200, ratio: 10, why: ['windy'] });
+    assert.equal(score([day([100, 100, 0], { gust: 60 })]).stars, 3);
+    assert.equal(score([day([100, 100, 0], { swe: [30] })]).stars, 3);
+    assert.equal(score([day([100, 100, 0], { swe: [14] })]).stars, 4);
+    assert.deepEqual(score([day([100, 100, 0], { swe: [14], gust: 60 })]).why, ['dry', 'gusty']);
+    assert.equal(score([day([100, 100, 0], { rain: [5] })]).stars, 2);
+    assert.equal(score([day([20, 20, 0], { rain: [5], gust: 90 })]).stars, 1);
+  });
+  test('a file without the parts has no score', () => {
+    assert.equal(score([{ snow: [100], swe: [10], rain: [0] }]), null);
+    assert.equal(SN.powder({ days: [] }, -1, 0), null);
+  });
+});

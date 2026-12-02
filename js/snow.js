@@ -14,14 +14,16 @@
 //      -10 °C, never above 16:1 (Sierra snow is on the wet side);
 //   4. a factor per model for terrain, 1 until measured snow says otherwise (TERRAIN).
 // The figures are starting values taken from general practice, not yet checked against the SNOTEL stations.
-import { dayKey } from './logic.js';
+import { dayKey, hourOf } from './logic.js';
 
 const H = 36e5;
 export const SNOW_DAYS = 15;
-export const SNOW_HOURS = 48;
+export const SNOW_HOURS = 168; // hour by hour for the first week; further out an hour means nothing
 export const LAPSE = 6 / 1000; // °C per metre
 const SL_UNDER = 300; // snow level this far under the freezing level, m
 const SL_BAND = 300; // rain turns to snow across this much height, m
+// A day in three parts, by the Pacific hour: before the lifts open, while they run, after they close.
+export const PARTS = [8, 16];
 
 // `om` is the model's name at Open-Meteo. `nws` is the National Weather Service grid forecast the rest of
 // the app already fetches (forecaster-edited, 7 days); it joins as one more model.
@@ -70,7 +72,7 @@ export function omUrl(dests) {
     latitude: dests.map((d) => pt(d).lat).join(','),
     longitude: dests.map((d) => pt(d).lon).join(','),
     elevation: dests.map((d) => d.resort.elev.top).join(','),
-    hourly: 'temperature_2m,precipitation,freezing_level_height',
+    hourly: 'temperature_2m,precipitation,freezing_level_height,wind_speed_10m,wind_gusts_10m,cloud_cover',
     models: SNOW_MODELS.filter((m) => m.om).map((m) => m.om).join(','),
     forecast_days: '16',
     timeformat: 'unixtime',
@@ -79,7 +81,7 @@ export function omUrl(dests) {
   return `https://api.open-meteo.com/v1/forecast?${q.toString().replaceAll('%2C', ',')}`;
 }
 
-// A model's forecast as hourly arrays from `t0`: { t0, at (m), temp, qpf, fl?, sl? }.
+// A model's forecast as hourly arrays from `t0`: { t0, at (m), temp, qpf, fl?, sl?, wind?, gust? (km/h), cloud? (%) }.
 // Open-Meteo answers with one object per place (a bare object when there is one place), each field named
 // `<variable>_<model>`; a model that does not have a variable sends nulls.
 export function omSeries(json, dests) {
@@ -96,7 +98,7 @@ export function omSeries(json, dests) {
       const qpf = h[`precipitation_${m.om}`];
       const fl = h[`freezing_level_height_${m.om}`];
       if (!temp || !qpf || !temp.some((v) => v != null)) continue;
-      out[d.id][m.id] = { t0: h.time[0] * 1000, at, temp, qpf, fl: fl?.some((v) => v != null) ? fl : null };
+      out[d.id][m.id] = { t0: h.time[0] * 1000, at, temp, qpf, fl: fl?.some((v) => v != null) ? fl : null, wind: h[`wind_speed_10m_${m.om}`] || null, gust: h[`wind_gusts_10m_${m.om}`] || null, cloud: h[`cloud_cover_${m.om}`] || null };
     }
   });
   return out;
@@ -105,7 +107,7 @@ export function omSeries(json, dests) {
 export function nwsSeries(data, dest) {
   const w = data?.weather?.[dest.resort.summitPoint];
   if (!w?.temp || !w.qpf || w.elevM == null) return null;
-  return { t0: data.t0, at: w.elevM, temp: w.temp, qpf: w.qpf, sl: w.snowLevel || null };
+  return { t0: data.t0, at: w.elevM, temp: w.temp, qpf: w.qpf, sl: w.snowLevel || null, wind: w.wind || null, gust: w.gust || null, cloud: w.sky || null };
 }
 
 function weightedMedian(pairs) {
@@ -130,7 +132,11 @@ const weightedMean = (pairs) => {
 //               highest model, rain and swe: [top, mid, base] mm of water that falls as rain and as snow, n: models that cover
 //               the day }. Today counts from the current hour.
 //   models    { id: [[top, mid, base] | null per day] }: null where the model does not cover the whole day
-//   hourly    the next 48 hours: snow[level][h] mm, temp[level][h] °C, water[h] mm of precipitation, sl[h] snow level m
+//             and, from the hours of the day: parts [level][before the lifts, lift hours, after] mm of snow
+//             (PARTS), tHi and tLo [level] °C, gust (the day's highest, km/h), wind and cloud (mean over
+//             the lift hours, or the whole day where it has none left; km/h and %), sl [lowest, highest] m
+//   hourly    the next SNOW_HOURS hours: snow[level][h] mm, temp[level][h] °C, water[h] mm of precipitation,
+//             sl[h] snow level m, wind[h] and gust[h] km/h, cloud[h] %
 // A day's figure is the weighted median of the models' totals for it, so one model far from the others
 // does not move it. The hourly figures are the weighted mean, scaled so that each day adds up to its total.
 export function resortSnow(dest, series, nowMs = Date.now()) {
@@ -159,7 +165,7 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
       const q = s.qpf[i];
       if (i < 0 || t == null || q == null) return null;
       const src = { q: q * k, t, at: s.at, fl: s.fl?.[i], sl: s.sl?.[i] };
-      return levels.map((l) => hourAt(l.elevM, src));
+      return Object.assign(levels.map((l) => hourAt(l.elevM, src)), { wind: s.wind?.[i] ?? null, gust: s.gust?.[i] ?? null, cloud: s.cloud?.[i] ?? null });
     });
     models[id] = dayList.map((_, d) => {
       const hs = perHour[id].filter((_, j) => hours[j].d === d);
@@ -187,19 +193,40 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
       n: have.length,
     };
   });
-  // hourly, next 48 h
-  const hh = hours.slice(0, SNOW_HOURS);
-  const mean = (j, f) => weightedMean(ids.map((id) => ({ v: perHour[id][j] ? f(perHour[id][j]) : null, w: weight(id, hh[j].d) })));
-  const raw = levels.map((_, li) => hh.map((_, j) => mean(j, (h) => h[li].snow)));
-  const snow = raw.map((row, li) => row.map((v, j) => {
+  // Hour by hour: the weighted mean of the models, the snow scaled so that each day adds up to its total.
+  const mean = (j, f) => weightedMean(ids.map((id) => ({ v: perHour[id][j] ? f(perHour[id][j]) : null, w: weight(id, hours[j].d) })));
+  const raw = levels.map((_, li) => hours.map((_, j) => mean(j, (h) => h[li].snow)));
+  const daySum = raw.map((row) => dayList.map((_, d) => row.reduce((s, x, j) => s + (hours[j].d === d ? x || 0 : 0), 0)));
+  const snowAll = raw.map((row, li) => row.map((v, j) => {
     if (v == null) return null;
-    const d = hh[j].d;
-    // Scale to the day's total only where the whole day is inside these 48 hours.
-    const whole = hours.filter((x) => x.d === d).length === hh.filter((x) => x.d === d).length;
-    const sum = row.reduce((s, x, jj) => s + (hh[jj].d === d ? x || 0 : 0), 0);
-    const want = days[d]?.snow[li];
-    return r1(whole && sum > 0 && want != null ? (v * want) / sum : v);
+    const d = hours[j].d;
+    const want = days[d].snow[li];
+    return daySum[li][d] > 0 && want != null ? (v * want) / daySum[li][d] : v;
   }));
+  const tempAll = levels.map((_, li) => hours.map((_, j) => mean(j, (h) => h[li].temp)));
+  const slAll = hours.map((_, j) => mean(j, (h) => h[0].level));
+  const windAll = hours.map((_, j) => mean(j, (h) => h.wind));
+  const gustAll = hours.map((_, j) => mean(j, (h) => h.gust));
+  const cloudAll = hours.map((_, j) => mean(j, (h) => h.cloud));
+  // each day from its hours
+  const part = hours.map(({ ms }) => { const h = hourOf(ms); return h < PARTS[0] ? 0 : h < PARTS[1] ? 1 : 2; });
+  const of = (arr, d, keep = () => true) => arr.filter((v, j) => hours[j].d === d && v != null && keep(j));
+  const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
+  days.forEach((y, d) => {
+    if (!y.n) return;
+    const lift = (arr) => { const a = of(arr, d, (j) => part[j] === 1); return avg(a.length ? a : of(arr, d)); };
+    const int = (v) => (v == null ? null : Math.round(v));
+    y.parts = levels.map((_, li) => [0, 1, 2].map((p) => r1(of(snowAll[li], d, (j) => part[j] === p).reduce((s, v) => s + v, 0))));
+    y.tHi = levels.map((_, li) => { const a = of(tempAll[li], d); return a.length ? r1(Math.max(...a)) : null; });
+    y.tLo = levels.map((_, li) => { const a = of(tempAll[li], d); return a.length ? r1(Math.min(...a)) : null; });
+    const g = of(gustAll, d);
+    y.gust = g.length ? Math.round(Math.max(...g)) : null;
+    y.wind = int(lift(windAll));
+    y.cloud = int(lift(cloudAll));
+    const sl = of(slAll, d);
+    y.sl = sl.length ? [Math.round(Math.min(...sl) / 10) * 10, Math.round(Math.max(...sl) / 10) * 10] : null;
+  });
+  const cut = (a) => a.slice(0, SNOW_HOURS);
   const rnd = (v) => (v == null ? null : r1(v));
   return {
     levels,
@@ -207,10 +234,13 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
     models,
     hourly: {
       t0,
-      snow,
-      temp: levels.map((_, li) => hh.map((_, j) => rnd(mean(j, (h) => h[li].temp)))),
-      water: hh.map((_, j) => rnd(mean(j, (h) => h[0].q))),
-      sl: hh.map((_, j) => { const v = mean(j, (h) => h[0].level); return v == null ? null : Math.round(v / 10) * 10; }),
+      snow: snowAll.map((row) => cut(row).map(rnd)),
+      temp: tempAll.map((row) => cut(row).map(rnd)),
+      water: cut(hours).map((_, j) => rnd(mean(j, (h) => h[0].q))),
+      sl: cut(slAll).map((v) => (v == null ? null : Math.round(v / 10) * 10)),
+      wind: cut(windAll).map((v) => (v == null ? null : Math.round(v))),
+      gust: cut(gustAll).map((v) => (v == null ? null : Math.round(v))),
+      cloud: cut(cloudAll).map((v) => (v == null ? null : Math.round(v))),
     },
   };
 }
@@ -407,4 +437,37 @@ export function snowStory(r, li, span = 10) {
     } else cur = null;
   });
   return best;
+}
+
+// How good a powder day it is at one level, 1 to 5 stars (0: under SNOW_DAY of new snow, not a powder day).
+// What counts is the snow on the ground when the lifts run: the evening before, the night and the lift
+// hours themselves (`fresh`, mm). 2 stars from an inch, 3 from 3, 4 from 6, 5 from 12; half a star more for
+// dry snow (12:1 or more), half less for wet (under 8:1) or gusts from POW_GUST[0] km/h, a whole one less
+// from POW_GUST[1] (lifts on hold, snow blown about), one and a half less when it rains that day.
+// `why` lists what moved it: 'dry' | 'wet', 'gusty' | 'windy', 'rain'.
+// Null for a day without the parts (an old file) or without a figure.
+const POW_GUST = [55, 80];
+export function powder(r, d, li) {
+  const y = r.days[d];
+  if (!y?.parts || y.snow[li] == null) return null;
+  const fresh = r1(y.parts[li][0] + y.parts[li][1] + (r.days[d - 1]?.parts?.[li][2] ?? 0));
+  const ratio = y.swe?.[li] >= 1 && y.snow[li] >= SNOW_DAY ? y.snow[li] / y.swe[li] : null;
+  if (fresh < SNOW_DAY) return { stars: 0, fresh, ratio, why: [] };
+  const why = [];
+  let s = fresh >= 304.8 ? 5 : fresh >= 152.4 ? 4 : fresh >= 76.2 ? 3 : 2;
+  if (ratio != null && ratio >= 12) { s += 0.5; why.push('dry'); }
+  if (ratio != null && ratio < 8) { s -= 0.5; why.push('wet'); }
+  if (y.gust >= POW_GUST[1]) { s -= 1; why.push('windy'); } else if (y.gust >= POW_GUST[0]) { s -= 0.5; why.push('gusty'); }
+  if ((y.rain?.[li] ?? 0) >= RAIN_MM) { s -= 1.5; why.push('rain'); }
+  // halves round down: a deduction counts, a bonus alone does not make a star
+  return { stars: clamp(Math.ceil(s - 0.5), 1, 5), fresh, ratio, why };
+}
+
+// What the air feels like in wind: the wind chill of the US and Canadian weather services (°C, km/h), which
+// holds from 10 °C down and from a walking pace up; otherwise the temperature itself.
+export function feels(tC, windKmh) {
+  if (tC == null) return null;
+  if (windKmh == null || tC > 10 || windKmh < 4.8) return tC;
+  const v = windKmh ** 0.16;
+  return 13.12 + 0.6215 * tC - 11.37 * v + 0.3965 * tC * v;
 }
