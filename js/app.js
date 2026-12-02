@@ -246,6 +246,8 @@ const seg = (act, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l
 const dot = (level) => `<span class="dot ${level}"></span>`;
 // Collapsible section. Collapsed sections render without their body, so hidden images and streams never load.
 const folded = new Set(store.get('folded', []));
+// The model-by-model table starts folded; once, so that opening it sticks.
+if (!store.get('foldInit')) { folded.add('snowModels'); store.set('folded', [...folded]); store.set('foldInit', 1); }
 // One icon per card, shown left of its title.
 const CARD_IC = {
   basis: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -345,7 +347,11 @@ function viewState(m, old) {
   const dt = [...m.querySelectorAll('details')];
   if (!old) return { sig: m.dataset.view, left: sc.map((x) => x.scrollLeft), open: dt.map((x) => x.open) };
   m.dataset.view = `${S.tab}|${S.destId}|${S.wxPoint}`; // what is on the page from now on
-  if (old.sig !== m.dataset.view || old.left.length !== sc.length || old.open.length !== dt.length) return null;
+  if (old.sig !== m.dataset.view || old.left.length !== sc.length || old.open.length !== dt.length) {
+    // a new view: its row of chips starts with the picked one in sight
+    for (const on of m.querySelectorAll('.chips .on')) { const row = on.parentElement; const x = on.offsetLeft - row.offsetLeft; if (x + on.offsetWidth > row.clientWidth) row.scrollLeft = x - 16; }
+    return null;
+  }
   sc.forEach((x, i) => { if (old.left[i]) x.scrollLeft = old.left[i]; });
   dt.forEach((x, i) => { x.open = old.open[i]; });
   return null;
@@ -592,18 +598,19 @@ function weekHtml() {
 // ----- weather -----
 function viewWeather() {
   const d = dest();
-  const pts = d.route.points;
-  if (!S.wxPoint || !pts.find((p) => p.id === S.wxPoint)) S.wxPoint = d.resort.summitPoint;
+  // The points you drive through; the mountain itself is the resort tab's. It opens on the highest of them.
+  const pts = d.route.points.filter((p) => p.role !== 'resort' && p.role !== 'origin');
+  if (!S.wxPoint || !pts.find((p) => p.id === S.wxPoint)) S.wxPoint = pts.reduce((b, p) => ((S.data.weather[p.id]?.elevM ?? -1) > (S.data.weather[b.id]?.elevM ?? -1) ? p : b), pts[0]).id;
   const w = S.data.weather[S.wxPoint];
   const chips = `<div class="chips">${pts.map((p) => `<button data-act="wx" data-v="${p.id}" class="${p.id === S.wxPoint ? 'on' : ''}">${esc(nm(p.name))}</button>`).join('')}</div>`;
   if (!w) return chips + `<p class="muted pad">${t('noData')}</p>`;
   const days = L.daily(S.data, S.ix, S.wxPoint);
   const maxSnow = Math.max(25, ...days.map((x) => x.snow));
-  const dailyHtml = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('hiLo')}</th><th class="wide">${t('snow')} · NWS</th><th>${t('snowLevel')}</th><th>${t('ratio')}</th><th>${t('gust')}</th><th>${t('precip')}</th></tr></thead><tbody>${days.map((x) => `<tr>
+  const dailyHtml = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('hiLo')}</th><th class="wide">${t('snow')} · NWS</th><th>${t('snowLevel')}</th><th>${t('gust')}</th><th>${t('precip')}</th></tr></thead><tbody>${days.map((x) => `<tr>
     <th>${fDay(x.day)}${x.h0 >= 3 ? `<small>${t('fromH', { h: fHour(x.h0) })}</small>` : x.h1 < 21 ? `<small>${t('toH', { h: fHour(x.h1) })}</small>` : ''}</th><td>${fT0(x.hi)} / ${fT0(x.lo)}</td>
     <td class="wide"><div class="bar"><i style="width:${Math.round((x.snow / maxSnow) * 100)}%"></i><span>${x.snow > 0 ? fSnow(x.snow) : '–'}</span></div></td>
-    <td>${x.slLo == null ? '–' : x.slHi - x.slLo < 150 ? fElev(x.slLo) : `${fElev(x.slLo).replace(/ \w+$/, '')}–${fElev(x.slHi)}`}</td><td>${x.ratio ? Math.round(x.ratio) + ':1' : '–'}</td><td>${fWind(x.gust)}</td><td>${x.qpf >= 0.1 ? fRain(x.qpf) : '–'}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note">${t('wxSnowNote')} ${t('ratioNote')}</p>`;
+    <td>${x.slLo == null ? '–' : x.slHi - x.slLo < 150 ? fElev(x.slLo) : `${fElev(x.slLo).replace(/ \w+$/, '')}–${fElev(x.slHi)}`}</td><td>${fWind(x.gust)}</td><td>${x.qpf >= 0.1 ? fRain(x.qpf) : '–'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">${t('wxSnowNote')}</p>`;
 
   const hrs = S.ix.hours.filter((h) => h.ms >= Date.now() - 36e5 && w.temp[h.i] != null);
   const maxRate = Math.max(10, ...hrs.map((h) => w.snow[h.i] || 0));
@@ -777,7 +784,7 @@ const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
 // the powder score and, inside the first week, hour by hour. A file from before the parts were kept
 // (`y.parts` missing) shows nothing.
 const stars = (n) => `<span class="pstars" aria-label="${n}/5">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
-function snowDayPanel(r, k, li, view, pw) {
+function snowDayPanel(r, k, li, view, pw, d) {
   const y = r.days[k];
   if (!y?.parts || y.snow[li] == null) return '';
   const lv = r.levels[li];
@@ -791,6 +798,9 @@ function snowDayPanel(r, k, li, view, pw) {
   const pow = !pw ? '' : `<p class="spow">${pw.stars ? `${stars(pw.stars)} <b>${t('pow.s' + pw.stars)}</b>` : `<b class="muted">${t('pow.none')}</b>`}<span>${t('pow.fresh', { v: fSnow(pw.fresh) })}${pw.why.map((w) => ` · ${t('pow.' + w)}`).join('')}</span></p>`;
   const parts = `<div class="ssum sparts">${y.parts[li].map((v, p) => `<div class="${p === 1 ? 'lift' : ''}"><small>${t('sdPart' + p)}</small><b>${fSnow(v)}</b><em>${t('sdHours' + p)}</em></div>`).join('')}</div>`;
   const ratio = y.swe?.[li] >= 1 && y.snow[li] >= SN.SNOW_DAY ? Math.round(y.snow[li] / y.swe[li]) : null;
+  // wind-hold risk, rain and clothing come from the NWS forecast for the top, which reaches seven days
+  const ski = L.skiDays(S.data, d, S.ix).find((x) => x.day === y.day && x.n >= 3);
+  const mtn = L.daily(S.data, S.ix, d.resort.summitPoint, 8, 16).find((m) => m.day === y.day && m.n >= 3);
   const facts = [
     [t('sdTotal'), `${fSnow(y.snow[li])}${lo != null && hi - lo >= 5 ? ` <small>${fSnowN(lo)}–${fSnow(hi)}</small>` : ''}`],
     e && [t('sdChance'), `≥${one} ${fPct(e.p[0])} <small>≥${big} ${fPct(e.p[1])}</small>`],
@@ -799,7 +809,11 @@ function snowDayPanel(r, k, li, view, pw) {
     y.sl && [t('snowLevel'), y.sl[1] - y.sl[0] < 150 ? fElev(y.sl[0]) : `${fElev(y.sl[0]).replace(/ \w+$/, '')}–${fElev(y.sl[1])}`],
     ratio && [t('ratio'), `${ratio}:1 <small>${t(ratio >= 12 ? 'pow.dry' : ratio < 8 ? 'pow.wet' : 'sdMid')}</small>`],
     y.cloud != null && [t('sdCloud'), `${Math.round(y.cloud / 5) * 5}%`],
+    ski?.lift && [t('liftRisk'), `<span class="badge ${ski.lift.level === 'high' ? 'nogo' : ski.lift.level === 'mod' ? 'caution' : 'ok'}">${t(ski.lift.level)}</span>`],
   ].filter(Boolean);
+  // what to wear up there that day: the layers, hands, face and lens, from the feels-like low, the gusts and the snow
+  const wear = (ski?.rain ? `<p class="swear rain">${t(ski.rain === 'all' ? 'rainAll' : 'rainBase')}</p>` : '')
+    + (mtn ? `<p class="swear"><b>${t('wearTitle')}</b>${L.clothing(mtn).map((w) => t('w.' + w)).join(' · ')}</p>` : '');
   const dl = `<dl class="sfacts">${facts.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
   // hour by hour, where the file has the day's hours through to midnight
   const hr = r.hourly;
@@ -825,14 +839,14 @@ function snowDayPanel(r, k, li, view, pw) {
     }).join('')}</div>
     <div class="legend"><span>${t('temp')}</span><span>${t('sdFeels')}</span><span class="k snow">${t('snow')} (${S.lu === 'imp' ? 'in' : 'cm'}/h)</span><span>${t('snowLevel')} (${S.lu === 'imp' ? '×1000 ft' : 'm'})</span><span>${t('gust')} (${S.lu === 'imp' ? 'mph' : 'km/h'})</span></div>`;
   }
-  return `<section class="sday">${head}${pow}${parts}${dl}${hourly}</section>`;
+  return `<section class="sday">${head}${pow}${parts}${dl}${wear}${hourly}</section>`;
 }
 function snowCards(d) {
   loadSnow();
   // From today on: a file from before midnight still begins with yesterday (SN.fromToday).
   const r = SN.fromToday(SNOW.data?.resorts?.[d.id]);
   if (!r) $('#snowsrc').textContent = '';
-  if (!r) return card('snow', t('snowTitle'), `<p class="muted">${SNOW.failed || SNOW.data ? t('snowNone') : t('loading')}</p>`);
+  if (!r) return [card('snow', t('snowTitle'), `<p class="muted">${SNOW.failed || SNOW.data ? t('snowNone') : t('loading')}</p>`), ''];
   const li = S.snowLevel;
   const WIN = [[0, 5], [5, 10], [10, 15]];
   // the resort picked at the top of the page: the three stretches of days as totals
@@ -903,29 +917,14 @@ function snowCards(d) {
   <p class="note">${t('snowModelsNote', { lv: lvName, v: fElev(r.levels[li].elevM), unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
-  const note = `<details class="snote"><summary>${t('snowHow')}</summary><p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}${pw.some(Boolean) ? t('powNote') : ''}</p></details>`;
+  const note = `<details class="snote"><summary>${t('snowHow')}</summary><p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}${pw.some(Boolean) ? t('powNote') : ''} ${t('liftNote', { dest: esc(nm(d.name)) })} ${t('rainNote')}</p></details>`;
   // Which models and where they come from goes in the page footer, with the other sources.
   $('#snowsrc').innerHTML = `${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`;
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
-  return card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + (sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel])) + note, tag) + card('snowModels', t('snowModels'), models);
+  return [card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + (sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel], d)) + note, tag), card('snowModels', t('snowModels'), folded.has('snowModels') ? '' : models)];
 }
 function viewResort() {
   const d = dest();
-  const days = L.skiDays(S.data, d, S.ix).filter((x) => x.n >= 3);
-  // How much snow each day brings is the card above's to say. The best day is the one it gives the most
-  // snow at the top, among the days listed here; without that forecast, the NWS figure decides.
-  const blend = SN.fromToday(SNOW.data?.resorts?.[d.id]);
-  const snowOf = (x) => (blend ? blend.days.find((y) => y.day === x.day)?.snow[0] ?? 0 : x.fresh);
-  const best = days.reduce((b, x) => (snowOf(x) > (b ? snowOf(b) : 0) ? x : b), null);
-  const powOf = (x) => (blend ? SN.powder(blend, blend.days.findIndex((y) => y.day === x.day), S.snowLevel) : null);
-  const isBest = (x) => best && snowOf(best) >= 75 && x.day === best.day;
-  const outlook = `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('pow.title')}</th><th>${t('ratio')}</th><th>${t('gust')}</th><th>${t('liftRisk')}</th></tr></thead><tbody>${days.map((x) => `<tr class="${isBest(x) ? 'best' : ''}">
-    <th>${fDay(x.day)}${isBest(x) ? `<small class="star">★ ${t('bestDay')}</small>` : ''}${x.rain ? `<small class="rain">${t(x.rain === 'all' ? 'rainAll' : 'rainBase')}</small>` : ''}</th>
-    <td>${powOf(x)?.stars ? stars(powOf(x).stars) : '–'}</td><td>${x.ratio ? Math.round(x.ratio) + ':1' : '–'}</td><td>${fWind(x.gust)}</td><td>${x.lift ? `<span class="badge ${x.lift.level === 'high' ? 'nogo' : x.lift.level === 'mod' ? 'caution' : 'ok'}">${t(x.lift.level)}</span>` : '–'}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('liftNote', { dest: esc(nm(d.name)) })}${days.some((x) => x.rain) ? ' ' + t('rainNote') : ''}</p>`;
-
-  // What to wear up there on each of those days: the layers, hands, face and lens, from the feels-like low,
-  // the gusts and the snow at the top during lift hours.
-  const wear = `<ul class="wear">${L.daily(S.data, S.ix, d.resort.summitPoint, 8, 16).filter((m) => m.n >= 3).map((m) => `<li><b>${fDay(m.day)}</b><span>${t('feels')} ${fT(m.feelsLo ?? m.lo)}</span><p>${L.clothing(m).map((k) => t('w.' + k)).join(' · ')}</p></li>`).join('')}</ul>`;
   const cams = `<div class="rcams">${d.resort.cams.map((c, i) => `<figure>${S.camsLoaded.has(i)
     ? `<iframe src="${esc(c.embed)}" title="${esc(nm(c.name))}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>`
     : `<button class="load" data-act="rcam" data-v="${i}">▶ ${t('camLoad')}</button>`}<figcaption>${esc(nm(c.name))}</figcaption></figure>`).join('')}</div>`;
@@ -939,7 +938,10 @@ function viewResort() {
     <th>${esc(cfg(x.id).name)}<small>${esc(nm(cfg(x.id).where))} · ${fElev(cfg(x.id).elevFt / 3.28084)}</small></th><td>${fSnow(x.depth)}</td><td>${fDelta(x.d24)}</td><td>${fDelta(x.d48)}</td><td>${x.water24 == null ? '–' : fRain(Math.max(0, x.water24))}</td><td>${fT0(x.temp)}</td></tr>`).join('')}</tbody></table></div><p class="note">${t('obsNote', { when: fWhen(snAt) })}</p>` : `<p class="muted">${t('obsNone')}</p>`;
   const stObs = S.data.status.snotel;
   const obsCard = (d.resort.snotel || []).length ? card('obs', `${t('obsTitle')} · SNOTEL`, obs, stObs?.ok === false ? `<span class="tag bad">${stObs.dataAt ? t('srcStaleTag', { v: fAgo(stObs.dataAt) }) : t('loadFail')}</span>` : '') : '';
-  return snowCards(d) + card('outlook', `${esc(nm(d.name))} · ${t('outlook')}`, outlook) + card('wear', t('wearTitle'), wear) + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
+  // Everything about the mountain: the forecast (a day opens with its snow, wind, wind-hold risk and what to
+  // wear), what the stations measured, the models one by one, the cameras.
+  const [snow, models] = snowCards(d);
+  return snow + obsCard + models + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
 }
 
 // ----- dialogs -----

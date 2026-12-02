@@ -156,6 +156,7 @@ tr.best th{color:var(--accent)}.star{color:var(--accent)!important;font-weight:6
 .sfacts>div{display:flex;justify-content:space-between;align-items:baseline;gap:0.5rem;padding:0.3125rem 0;border-bottom:1px solid var(--line);font-size:0.8125rem;min-width:0}
 .sfacts dt{color:var(--mute);white-space:nowrap}.sfacts dd{margin:0;font-weight:600;text-align:right}.sfacts small{display:block;font-weight:400;color:var(--mute);font-size:0.6875rem}
 @media (max-width:379px){.sfacts{grid-template-columns:1fr}}
+.swear{margin:0.5rem 0 0;font-size:0.8125rem;line-height:1.45}.swear b{margin-right:0.375rem}.swear span{color:var(--mute);margin-right:0.375rem}.swear.rain{color:var(--caution);font-weight:600}
 .shours{margin-top:0.625rem}.hk{height:1.125rem;font-size:0.8125rem;line-height:1.125rem}.hf{color:var(--mute);font-size:0.6875rem;margin:-0.1875rem 0 0.1875rem}
 .shours .hbar{height:2.75rem}
 .sp{height:0.875rem;margin-top:0.125rem;font-size:0.5938rem;color:var(--snow);font-weight:600}
