@@ -4,7 +4,9 @@
 // holds all three resorts. The rating is for terrain outside the resorts' boundaries.
 const ZONE = { center: 'SAC', id: 2458 };
 const DAY = 864e5;
-const PT = (ms) => new Date(ms - 8 * 36e5).toISOString().slice(0, 10); // the forecast's day: standard time all winter
+// The calendar day in California at a moment, as YYYY-MM-DD (the season runs past the change to summer time).
+const PT_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' });
+const PT = (ms) => PT_FMT.format(ms);
 
 export const avyUrl = () => `https://api.avalanche.org/v2/public/product?type=forecast&center_id=${ZONE.center}&zone_id=${ZONE.id}`;
 
@@ -21,7 +23,7 @@ export function avyFile(json, nowMs = Date.now()) {
   if (!Array.isArray(json?.danger) || !Number.isFinite(published)) throw new Error('avalanche: no forecast in the answer');
   const row = (key, add) => {
     const d = json.danger.find((x) => x.valid_day === key);
-    return d ? { day: PT(published + add * DAY), upper: level(d.upper), middle: level(d.middle), lower: level(d.lower) } : null;
+    return d ? { day: PT(Date.parse(PT(published)) + add * DAY + 12 * 36e5), upper: level(d.upper), middle: level(d.middle), lower: level(d.lower) } : null;
   };
   const days = [row('current', 0), row('tomorrow', 1)].filter(Boolean);
   if (!days.length) throw new Error('avalanche: no danger rating in the answer');

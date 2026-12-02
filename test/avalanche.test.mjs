@@ -36,6 +36,11 @@ describe('the avalanche forecast', () => {
     const b = avyView(f, at('2026-12-02T05:00:00-08:00'));
     assert.deepEqual([b.days.length, b.days[0].day, b.top, b.outlook, b.problems.length], [1, '2026-12-02', 3, true, 0]);
     assert.equal(avyView(f, at('2026-12-03T05:00:00-08:00')), null);
+    // summer time: half past midnight is already the next day
+    const g = avyFile(answer({ published_time: '2027-04-01T14:00:00+00:00' }));
+    assert.deepEqual(g.days.map((d) => d.day), ['2027-04-01', '2027-04-02']);
+    const c = avyView(g, at('2027-04-02T00:30:00-07:00'));
+    assert.deepEqual([c.days[0].day, c.top, c.outlook], ['2027-04-02', 3, true]);
     assert.equal(avyView(null), null);
     assert.equal(avyView(avyFile(answer({ danger: [{ valid_day: 'current', upper: 0, middle: 0, lower: 0 }] })), at('2026-12-01T10:00:00-08:00')), null);
   });
