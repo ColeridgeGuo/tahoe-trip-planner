@@ -147,9 +147,7 @@ tr.best th{color:var(--accent)}.star{color:var(--accent)!important;font-weight:6
 .sb.sel{background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--ink)}
 .snote{margin-top:0.5rem;font-size:0.7812rem;color:var(--mute)}.snote summary{cursor:pointer}.skey .tap{margin-left:auto}
 .sq{height:0.875rem;font-size:0.5938rem;font-weight:700;color:var(--powder);white-space:nowrap}
-.sday{margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--line)}
-.sday h3{margin:0;font-size:0.9375rem}
-.spow{margin:0.25rem 0 0;font-size:0.8438rem}.spow span{display:block;color:var(--mute);font-size:0.75rem}
+.spow{margin:0;font-size:0.8438rem}.spow span{display:block;color:var(--mute);font-size:0.75rem}
 .pstars{color:var(--powder);letter-spacing:1px;white-space:nowrap}.pstars i{font-style:normal;color:var(--line)}
 .sparts b{color:var(--ink);font-size:1.0625rem}.sparts .lift{box-shadow:inset 0 0 0 1.5px var(--snow)}
 .sfacts{display:grid;grid-template-columns:repeat(2,1fr);gap:0 0.75rem;margin:0.5rem 0 0;font-variant-numeric:tabular-nums}
@@ -162,9 +160,6 @@ tr.best th{color:var(--accent)}.star{color:var(--accent)!important;font-weight:6
 .sp{height:0.875rem;margin-top:0.125rem;font-size:0.5938rem;color:var(--snow);font-weight:600}
 .sstory{margin:0.625rem 0 0;font-size:0.9062rem;font-weight:600;line-height:1.4}
 .ssum em{display:block;font-style:normal;font-size:0.6562rem;color:var(--mute);white-space:nowrap}
-.smod{font-size:0.75rem}.smod th,.smod td{padding:0.3125rem 0.1875rem}.smod thead th{font-size:0.6562rem;color:var(--mute);font-weight:600;border-top:0}
-.smod tbody th{text-align:left;font-weight:400;color:var(--mute)}.smod td.nil{color:var(--mute);opacity:.45}.smod td.big{color:var(--powder);font-weight:600}
-.smod .bl{background:var(--soft);font-weight:600;color:var(--ink)}.smod td.bl.big{color:var(--powder)}.smod td.bl.nil{color:var(--mute)}.smod tr.cut>*{border-top:1px dashed var(--mute)}
 /* roads */
 .rows li{display:flex;gap:0.625rem;padding:0.5rem 0;border-top:1px solid var(--line);align-items:flex-start}
 .rows li:first-child{border-top:0}

@@ -246,8 +246,6 @@ const seg = (act, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l
 const dot = (level) => `<span class="dot ${level}"></span>`;
 // Collapsible section. Collapsed sections render without their body, so hidden images and streams never load.
 const folded = new Set(store.get('folded', []));
-// The model-by-model table starts folded; once, so that opening it sticks.
-if (!store.get('foldInit')) { folded.add('snowModels'); store.set('folded', [...folded]); store.set('foldInit', 1); }
 // One icon per card, shown left of its title.
 const CARD_IC = {
   basis: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -267,7 +265,7 @@ const CARD_IC = {
   food: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
   wear: '<path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
   snow: '<path d="M3 20h18"/><path d="M6 20v-6M10 20V8M14 20V4M18 20v-9"/>',
-  snowModels: '<path d="M3 5h18M3 10h18M3 15h18M3 20h18M9 5v15M15 5v15"/>',
+  snowDay: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   outlook: '<path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/>',
   obs: '<path d="M2 20h20M6 20V10M10 20V4M14 20v-8M18 20v-5"/>',
   rcams: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
@@ -778,9 +776,8 @@ function loadSnow() {
 // A depth as a bare number in the reader's unit, for tight places; the unit is said once beside the chart.
 const fSnowN = (mm) => { const v = S.lu === 'imp' ? mm / 25.4 : mm / 10; return v < 0.05 ? '0' : v >= 10 ? String(Math.round(v)) : v.toFixed(1); };
 const snowWd = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' });
-const SNOW_MODEL_DAYS = 5; // days in the model-by-model table
 const snowOpacity = (d) => (d < 5 ? 1 : d < 10 ? 0.6 : 0.35);
-// One day of the snowfall forecast in detail, under the bars: the day in three parts, the day's figures,
+// One day of the snowfall forecast in detail, a card of its own under the chart: the day in three parts, the day's figures,
 // the powder score and, inside the first week, hour by hour. A file from before the parts were kept
 // (`y.parts` missing) shows nothing.
 const stars = (n) => `<span class="pstars" aria-label="${n}/5">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
@@ -794,7 +791,6 @@ function snowDayPanel(r, k, li, view, pw, d) {
   const e = SN.ensDay(view, k, [SN.SNOW_DAY, SN.SNOW_BIG]);
   const lo = e ? Math.min(e.lo, y.snow[li]) : y.lo[li];
   const hi = e ? Math.max(e.hi, y.snow[li]) : y.hi[li];
-  const head = `<h3>${k === 0 ? `${t('today')} · ` : ''}${fDayFull(y.day)} · ${t('lv.' + lv.id)} ${fElev(lv.elevM)}</h3>`;
   const pow = !pw ? '' : `<p class="spow">${pw.stars ? `${stars(pw.stars)} <b>${t('pow.s' + pw.stars)}</b>` : `<b class="muted">${t('pow.none')}</b>`}<span>${t('pow.fresh', { v: fSnow(pw.fresh) })}${pw.why.map((w) => ` · ${t('pow.' + w)}`).join('')}</span></p>`;
   const parts = `<div class="ssum sparts">${y.parts[li].map((v, p) => `<div class="${p === 1 ? 'lift' : ''}"><small>${t('sdPart' + p)}</small><b>${fSnow(v)}</b><em>${t('sdHours' + p)}</em></div>`).join('')}</div>`;
   const ratio = y.swe?.[li] >= 1 && y.snow[li] >= SN.SNOW_DAY ? Math.round(y.snow[li] / y.swe[li]) : null;
@@ -839,7 +835,8 @@ function snowDayPanel(r, k, li, view, pw, d) {
     }).join('')}</div>
     <div class="legend"><span>${t('temp')}</span><span>${t('sdFeels')}</span><span class="k snow">${t('snow')} (${S.lu === 'imp' ? 'in' : 'cm'}/h)</span><span>${t('snowLevel')} (${S.lu === 'imp' ? '×1000 ft' : 'm'})</span><span>${t('gust')} (${S.lu === 'imp' ? 'mph' : 'km/h'})</span></div>`;
   }
-  return `<section class="sday">${head}${pow}${parts}${dl}${wear}${hourly}</section>`;
+  // its own card under the chart, named after the day
+  return card('snowDay', `${k === 0 ? `${t('today')} · ` : ''}${fDayFull(y.day)} · ${t('lv.' + lv.id)} ${fElev(lv.elevM)}`, `<div class="sday">${pow}${parts}${dl}${wear}${hourly}</div>`);
 }
 function snowCards(d) {
   loadSnow();
@@ -915,22 +912,13 @@ function snowCards(d) {
       <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span>${view ? `<span class="sp">${chance || ''}</span>` : ''}</div>`;
   }).join('')}</div>
   <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span>${pw.some(Boolean) ? `<span class="tap">${t('snowTap')}</span>` : ''}</div>`;
-  // every model beside the blend, day by day, for the first days only: further out the models differ too much
-  // for a day-by-day comparison to say anything, and the chart above already shows the spread
-  const cols = SN.SNOW_MODELS.filter((m) => r.models[m.id]);
-  const mcell = (v) => (v == null ? '<td></td>' : `<td class="${v >= SN.SNOW_BIG ? 'big' : v < 2.5 ? 'nil' : ''}">${v < 2.5 ? '·' : fSnowN(v)}</td>`);
-  const models = `<div class="tablewrap"><table class="smod"><thead><tr><th></th><th class="bl">${t('snowBlend')}</th>${cols.map((m) => `<th>${m.name}</th>`).join('')}</tr></thead><tbody>${r.days.slice(0, SNOW_MODEL_DAYS).map((y, k) => {
-    const ms = dayMs(y.day);
-    return `<tr><th>${k === 0 ? t('today') : `${narrow.format(ms)} ${dom.format(ms).replace(/\D/g, '')}`}</th>${mcell(y.snow[li]).replace('<td class="', '<td class="bl ').replace('<td>', '<td class="bl">')}${cols.map((m) => mcell(r.models[m.id][k]?.[li])).join('')}</tr>`;
-  }).join('')}</tbody></table></div>
-  <p class="note">${t('snowModelsNote', { lv: lvName, v: fElev(r.levels[li].elevM), unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}</p>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
   const note = `<details class="snote"><summary>${t('snowHow')}</summary><p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}${pw.some(Boolean) ? t('powNote') : ''} ${t('liftNote', { dest: esc(nm(d.name)) })} ${t('rainNote')}</p></details>`;
   // Which models and where they come from goes in the page footer, with the other sources.
   $('#snowsrc').innerHTML = `${t('snowSrc', { models: used, when: fWhen(SNOW.data.at) })} <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)`;
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
-  return [card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + (sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel], d)) + note, tag), card('snowModels', t('snowModels'), folded.has('snowModels') ? '' : models)];
+  return [card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + note, tag), sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel], d)];
 }
 function viewResort() {
   const d = dest();
@@ -948,9 +936,9 @@ function viewResort() {
   const stObs = S.data.status.snotel;
   const obsCard = (d.resort.snotel || []).length ? card('obs', `${t('obsTitle')} · SNOTEL`, obs, stObs?.ok === false ? `<span class="tag bad">${stObs.dataAt ? t('srcStaleTag', { v: fAgo(stObs.dataAt) }) : t('loadFail')}</span>` : '') : '';
   // Everything about the mountain: the forecast (a day opens with its snow, wind, wind-hold risk and what to
-  // wear), what the stations measured, the models one by one, the cameras.
-  const [snow, models] = snowCards(d);
-  return snow + obsCard + models + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
+  // wear), what the stations measured, the cameras.
+  const [snow, day] = snowCards(d);
+  return snow + day + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
 }
 
 // ----- dialogs -----

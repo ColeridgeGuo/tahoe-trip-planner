@@ -109,7 +109,7 @@ for (const storm of [false, true]) {
       try { return route.fulfill({ contentType: TYPES[path.split('.').pop()] || 'application/octet-stream', body: await readFile(new URL(path, ROOT)) }); }
       catch { return route.fulfill({ status: 404, body: '' }); }
     });
-    await ctx.addInitScript((l) => { localStorage.setItem('tr.lang', JSON.stringify(l)); localStorage.setItem('tr.folded', '[]'); localStorage.removeItem('tr.foldInit'); }, lang);
+    await ctx.addInitScript((l) => { localStorage.setItem('tr.lang', JSON.stringify(l)); localStorage.setItem('tr.folded', '[]'); }, lang);
     const page = await ctx.newPage();
     let where = 'start';
     const bad = (msg) => problems.push(`[${storm ? 'storm' : 'quiet'} ${lang} ${where}] ${msg}`);
@@ -126,7 +126,7 @@ for (const storm of [false, true]) {
           await page.evaluate((k) => { location.hash = k; }, tab);
           await page.waitForFunction((k) => document.querySelector('#tabs a.on')?.getAttribute('href') === '#' + k, tab);
           if (tab === 'roads') await page.waitForSelector('#map.leaflet-container .mk'); // the map is drawn after its library loads
-          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp:not(:empty)'), await page.waitForSelector('.card.collapsed[data-k="snowModels"]'), await page.click('[data-k="snowModels"] h2'), await page.waitForSelector('.smod td.bl'), await page.click('[data-k="snowModels"] h2'); // the snowfall forecast is its own file
+          if (tab === 'resort') await page.waitForSelector('.sbars .sbar i'), await page.waitForSelector('.sbars .sp:not(:empty)'); // the snowfall forecast is its own file
           const cards = await page.locator('#main .card').count();
           const text = await page.locator('#main').innerText();
           if (!cards) bad('no cards');
