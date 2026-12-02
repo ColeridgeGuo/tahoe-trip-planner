@@ -707,14 +707,15 @@ function viewRoads() {
     <small>${esc(k.facility)} · ${esc(k.type)} · ${esc(k.work)} · ${esc(k.dir)}</small><small>${fWhen(k.start)} ${t('until')} ${k.end ? fWhen(k.end) : t('indefinite')}${k.delayMin ? ' · ' + t('delay', { d: k.delayMin }) : ''}${k.total ? ' · ' + t('lanesOf', { a: k.lanes, b: k.total }) : ''}</small>${k.repeat > 1 ? `<small>${t('closRepeat', { n: k.repeat, end: fWhen(k.lastEnd) })}</small>` : ''}</div></li>`;
   // The mountain section first (stable, so each group stays in time order): it is the part with no way round.
   // One row per job: Caltrans cuts a stretch into pieces and logs night work once a night (L.mergeClosures).
-  const closAll = S.data.closures.filter(on);
-  const closDir = [...L.mergeClosures(closAll.filter((k) => !L.isRamp(k))), ...L.mergeClosures(closAll.filter(L.isRamp))].sort((a, b) => L.onMountain(r, b) - L.onMountain(r, a));
+  // Whether a piece is on the mountain section is settled before merging, so a stretch that runs up into it counts.
+  const closAll = S.data.closures.filter(on).map((k) => ({ ...k, mtn: L.onMountain(r, k) }));
+  const closDir = [...L.mergeClosures(closAll.filter((k) => !L.isRamp(k))), ...L.mergeClosures(closAll.filter(L.isRamp))].sort((a, b) => b.mtn - a.mtn);
   const soon = closDir.filter((k) => !L.isRamp(k) && k.start < now + 48 * 36e5);
   const later = closDir.filter((k) => L.isRamp(k) || k.start >= now + 48 * 36e5);
   // Shown at once: the mountain section, and a full closure wherever it is. Lane closures down in the valley
   // (night roadwork around Sacramento, a dozen at a time) are folded away: there are ways round them and their
   // delay is in the drive time.
-  const top = soon.filter((k) => L.onMountain(r, k) || L.isFull(k));
+  const top = soon.filter((k) => k.mtn || L.isFull(k));
   const valley = soon.filter((k) => !top.includes(k));
   const more = (key, list) => (list.length ? `<details><summary>${t(key, { n: list.length })}</summary><ul class="rows">${list.map(clRow).join('')}</ul></details>` : '');
   const clos = closDir.length

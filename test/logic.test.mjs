@@ -795,6 +795,11 @@ describe('mergeClosures', () => {
     assert.deepEqual([m[0].start, m[0].end, m[0].repeat, m[0].lastEnd], [NOW, NOW + 12 * H, 3, NOW + 60 * H]);
     assert.equal(m[1].repeat, 1);
   });
+  test('a stretch that runs from the valley up into the mountain section is on the mountain', () => {
+    const m = L.mergeClosures([row('A', 'B', NOW, NOW + H, { mtn: false }), row('B', 'C', NOW, NOW + H, { mtn: true })]);
+    assert.deepEqual([m.length, m[0].mtn], [1, true]);
+    assert.equal(L.mergeClosures([row('B', 'C', NOW, NOW + H, { mtn: true }), row('A', 'B', NOW, NOW + H, { mtn: false })])[0].mtn, true);
+  });
   test('the rows given are left as they were', () => {
     const list = [row('A', 'B', NOW, NOW + H), row('B', 'C', NOW, NOW + H)];
     L.mergeClosures(list);

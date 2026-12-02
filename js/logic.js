@@ -381,6 +381,8 @@ export const isFull = (c) => /full/i.test(c.type) && !isRamp(c);
 // direction, kind of work and hours and follow one another end to end become one stretch (the longest delay
 // and the most lanes closed among them); then rows over the same stretch at the same hours a day apart become
 // the first of them with `repeat`, how many days it runs, and `lastEnd`, when the last one ends.
+// A row marked `mtn` (on the mountain section) marks the stretch it is merged into: one that starts below the
+// mountain section and runs up into it is still a closure on the mountain.
 export function mergeClosures(list) {
   const same = (a, b, ...keys) => keys.every((k) => (a[k] ?? '') === (b[k] ?? ''));
   const job = (a, b) => same(a, b, 'hw', 'dir', 'type', 'work', 'facility');
@@ -393,6 +395,7 @@ export function mergeClosures(list) {
     else Object.assign(run, { from: c.from, lat: c.lat, lon: c.lon });
     run.delayMin = Math.max(run.delayMin || 0, c.delayMin || 0);
     if ((c.lanes || 0) > (run.lanes || 0)) Object.assign(run, { lanes: c.lanes, total: c.total });
+    if (c.mtn) run.mtn = true;
   }
   // pieces logged out of order leave two runs that touch: join those too
   for (let i = 0; i < out.length; i++) for (let j = out.length - 1; j > i; j--) {
@@ -403,6 +406,7 @@ export function mergeClosures(list) {
     else continue;
     a.delayMin = Math.max(a.delayMin || 0, b.delayMin || 0);
     if ((b.lanes || 0) > (a.lanes || 0)) Object.assign(a, { lanes: b.lanes, total: b.total });
+    if (b.mtn) a.mtn = true;
     out.splice(j, 1);
   }
   const days = [];
