@@ -570,18 +570,20 @@ export function lastClear(cells, from = 5, to = 21) {
 // One row per day for the week overview: 24 hourly departures each (level + drive time), and the range of
 // drive times shown.
 export function weekOverview(data, dest, ix, direction, nowMs = Date.now(), vehicle = null) {
-  let lo = Infinity;
-  let hi = -Infinity;
   const rows = ix.days.map((day) => {
     const byH = new Map(departureStrip(data, dest, ix, day, direction, nowMs, vehicle).map((s) => [s.h, s]));
-    const cells = Array.from({ length: 24 }, (_, h) => byH.get(h) || { h, day, none: true });
-    for (const c of cells) {
-      if (c.none || c.past || !c.drive) continue;
-      lo = Math.min(lo, c.drive.sec);
-      hi = Math.max(hi, c.drive.sec);
-    }
-    return { day, cells };
+    return { day, cells: Array.from({ length: 24 }, (_, h) => byH.get(h) || { h, day, none: true }) };
   }).filter((r) => r.cells.some((c) => !c.none && !c.past));
+  // The forecast is 168 hours from now, so it ends partway through an eighth day: a last row with only a few
+  // hours of it is left out (under half a day), rather than shown as a stub.
+  if (rows.length > 1 && rows[rows.length - 1].cells.filter((c) => !c.none).length < 12) rows.pop();
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const r of rows) for (const c of r.cells) {
+    if (c.none || c.past || !c.drive) continue;
+    lo = Math.min(lo, c.drive.sec);
+    hi = Math.max(hi, c.drive.sec);
+  }
   return { rows, lo: lo === Infinity ? null : lo, hi: hi === -Infinity ? null : hi };
 }
 

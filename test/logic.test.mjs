@@ -806,3 +806,19 @@ describe('mergeClosures', () => {
     assert.equal(list[0].to, 'B');
   });
 });
+
+describe('week overview: the stub of an eighth day', () => {
+  const rows = (startH) => {
+    const data = makeData({ t0: T0 + startH * H, generatedAt: T0 + startH * H });
+    return L.weekOverview(data, dest, L.index(data), 'out', T0 + startH * H).rows;
+  };
+  test('a forecast that ends an hour into the eighth day shows seven rows', () => {
+    assert.equal(rows(0).length, 7);
+    assert.equal(rows(1).length, 7);
+    assert.equal(rows(11).length, 7);
+  });
+  test('half a day or more of the eighth day is kept', () => {
+    assert.equal(rows(12).length, 8);
+    assert.equal(rows(23).length, 8);
+  });
+});
