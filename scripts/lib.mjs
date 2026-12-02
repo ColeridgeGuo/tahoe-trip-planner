@@ -177,19 +177,28 @@ export function quotaUsed(prev, calls, nowMs = Date.now()) {
 export const streamUrl = (raw) => String(raw || '').trim().replace(/(\.stream)+\/playlist\.m3u8$/, '.stream/playlist.m3u8');
 
 // Drops the live-stream address of cameras that have no stream (the feed lists one anyway and it answers
-// 404), so the page does not offer it. The stream host also refuses requests for streams that do exist with
-// 403, about one in three and more when many arrive together, so a 403 says nothing and is asked again; a
-// camera that is still refused after STREAM_TRIES keeps its address, and the page's player retries by itself.
+// 404), so the page does not offer it. A stream that does exist also answers 404 while it is restarting
+// (Donner Lake on 2 Dec 2026: 404 when the data was fetched, playing ten minutes later), so one 404 is not
+// enough: the address goes only after STREAM_GONE runs in a row that found 404, counted in `miss` on the
+// camera from one run to the next (`prev`: the cameras of the last data file), and it is back the first time
+// the stream answers. The stream host also refuses requests for streams that do exist with 403, about one in
+// three and more when many arrive together, so a 403 says nothing and is asked again; a camera that is still
+// refused after STREAM_TRIES keeps what the last run decided, and the page's player retries by itself.
 // probe(url) resolves to the HTTP status (0 = no answer).
 export const STREAM_TRIES = 4;
-export async function liveStreams(cams, probe) {
+export const STREAM_GONE = 4;
+export async function liveStreams(cams, probe, prev = []) {
+  // a camera the last file lists without an address and without a count was dropped before counts were kept
+  const before = new Map((prev || []).map((c) => [c.img, c.miss ?? (c.stream ? 0 : STREAM_GONE)]));
   return Promise.all(cams.map(async (c) => {
-    for (let i = 0; c.stream && i < STREAM_TRIES; i++) {
+    if (!c.stream) return c;
+    let miss = before.get(c.img) || 0; // nothing but 403: as the last run left it
+    for (let i = 0; i < STREAM_TRIES; i++) {
       const code = await probe(c.stream);
-      if (code === 200) break;
-      if (code === 404) return { ...c, stream: '' };
+      if (code === 200) { miss = 0; break; }
+      if (code === 404) { miss++; break; }
     }
-    return c;
+    return miss ? { ...c, stream: miss >= STREAM_GONE ? '' : c.stream, miss } : c;
   }));
 }
 

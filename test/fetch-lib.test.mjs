@@ -1,7 +1,7 @@
 // What the fetch script does with a failed source, and how it reads the feeds (scripts/lib.mjs).
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOURS, MAX_CARRY_MS, carried, source, shiftWeather, carriedWeather, hourly, ptToMs, stopTimes, PAST_H, pastSnow, HISTORY_MAX, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, STREAM_TRIES, MONTHLY_QUOTA, LIVE_EVERY_MS, NEAR_H, MID_EVERY_MS, DETOUR_EVERY_MS, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations } from '../scripts/lib.mjs';
+import { HOURS, MAX_CARRY_MS, carried, source, shiftWeather, carriedWeather, hourly, ptToMs, stopTimes, PAST_H, pastSnow, HISTORY_MAX, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, STREAM_TRIES, STREAM_GONE, MONTHLY_QUOTA, LIVE_EVERY_MS, NEAR_H, MID_EVERY_MS, DETOUR_EVERY_MS, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations } from '../scripts/lib.mjs';
 
 const H = 36e5;
 const MIN = 6e4;
@@ -383,13 +383,30 @@ describe('camera live streams', () => {
     assert.equal(streamUrl(B + '50_Echo_Summit_ED50_EB.stream/playlist.m3u8'), B + '50_Echo_Summit_ED50_EB.stream/playlist.m3u8');
     assert.equal(streamUrl(undefined), '');
   });
-  const cams = [{ name: 'a', stream: B + 'a' }, { name: 'b', stream: B + 'b' }, { name: 'c', stream: '' }, { name: 'd', stream: B + 'd' }];
-  test('a stream that does not exist (404) is dropped, even after a refusal; one that answers is kept', async () => {
+  const cams = ['a', 'b', 'c', 'd'].map((n) => ({ name: n, img: n + '.jpg', stream: n === 'c' ? '' : B + n }));
+  const run = (codes, prev) => liveStreams(cams, async (u) => codes[u.slice(-1)] ?? 200, prev);
+  test('one 404 is not enough: the address stays and the miss is counted', async () => {
     const seen = {};
     const probe = async (u) => { seen[u] = (seen[u] || 0) + 1; return u.endsWith('a') ? (seen[u] < 3 ? 403 : 200) : u.endsWith('b') ? (seen[u] < 2 ? 403 : 404) : 200; };
     const out = await liveStreams(cams, probe);
-    assert.deepEqual(out.map((c) => c.stream), [B + 'a', '', '', B + 'd']);
+    assert.deepEqual(out.map((c) => [c.stream, c.miss]), [[B + 'a', undefined], [B + 'b', 1], ['', undefined], [B + 'd', undefined]]);
     assert.deepEqual(seen, { [B + 'a']: 3, [B + 'b']: 2, [B + 'd']: 1 });
+  });
+  test('404 run after run drops the address; the first answer brings it back', async () => {
+    let prev = [];
+    for (let i = 1; i < STREAM_GONE; i++) { prev = await run({ b: 404 }, prev); assert.deepEqual([prev[1].stream, prev[1].miss], [B + 'b', i]); }
+    prev = await run({ b: 404 }, prev);
+    assert.deepEqual([prev[1].stream, prev[1].miss], ['', STREAM_GONE]);
+    prev = await run({ b: 403 }, prev); // refused: still gone
+    assert.equal(prev[1].stream, '');
+    prev = await run({}, prev);
+    assert.deepEqual(prev[1], cams[1]);
+  });
+  test('a camera dropped before misses were counted stays dropped until its stream answers', async () => {
+    const old = cams.map((c) => (c.name === 'b' ? { ...c, stream: '' } : c));
+    assert.equal((await run({ b: 404 }, old))[1].stream, '');
+    assert.equal((await run({ b: 403 }, old))[1].stream, '');
+    assert.equal((await run({}, old))[1].stream, B + 'b');
   });
   test('a stream that is only ever refused, or a host that does not answer, keeps its address', async () => {
     let n = 0;

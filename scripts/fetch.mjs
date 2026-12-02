@@ -68,7 +68,7 @@ async function chain(feeds) {
   return all;
 }
 
-async function cams(feeds) {
+async function cams(feeds, prev) {
   const out = [];
   // Which highways to show cameras for, and between which longitudes.
   const roads = feeds.camRoads || [{ highway: feeds.camHighway, lonMin: feeds.camLonMin }];
@@ -92,7 +92,7 @@ async function cams(feeds) {
     }
   }
   const probe = (url) => fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) }).then((r) => r.status, () => 0);
-  return liveStreams(out.sort((a, b) => a.lon - b.lon), probe);
+  return liveStreams(out.sort((a, b) => a.lon - b.lon), probe, prev?.cams);
 }
 
 // Roadside message signs, from the foothills up (a little west of where the mountain road begins: the signs
@@ -377,7 +377,7 @@ for (const dest of DESTINATIONS) {
   const sn = dest.resort.snotel || [];
   const [ch, cm, cl, inc, al, obs, sg] = await Promise.all([
     source(status, 'chain', () => chain(f), [], prev),
-    source(status, 'cams', () => cams(f), [], prev),
+    source(status, 'cams', () => cams(f, prev), [], prev),
     source(status, 'closures', () => closures(f, dest.route), [], prev),
     source(status, 'incidents', () => incidents(f, dest.route), [], prev),
     source(status, 'alerts', () => alerts(pts.filter((p) => f.alertPoints.includes(p.id))), [], prev),
