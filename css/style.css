@@ -364,3 +364,7 @@ td .night{display:inline-block;vertical-align:-0.125rem;margin-left:0.25rem;colo
 .factors+.fine,.fine+.factors{border-top:1px solid var(--line)}.fine+.factors{padding-top:0.5625rem}
 .fine .factors{border-top:1px solid var(--line);padding-top:0.5625rem}
 .fine summary .dot{margin-top:0}
+/* a card with nothing to list: the heading and a word beside it, no body */
+.card.bare>h2[data-act=fold]{padding-bottom:0.875rem;margin-bottom:-0.875rem;cursor:default}.card.bare .cbody{display:none}.card.bare .chev{visibility:hidden}
+/* the hint about the scroll wheel is for a mouse */
+@media (pointer:coarse){.finep{display:none}}

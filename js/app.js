@@ -671,6 +671,9 @@ function pastHtml() {
   return `<p class="pastsum"><b>${sum}</b></p><div class="past"><div class="pastrow days" aria-hidden="true">${days}</div><div class="pastrow bars" role="img" aria-label="${sum}">${bars}</div><div class="pastrow ticks" aria-hidden="true">${ticks}</div></div>
     <div class="legend"><span><i class="lg ok"></i>${t('mapNone')}</span><span><i class="lg caution"></i>R1 / R2</span><span><i class="lg nogo"></i>${t('mapClosed')}</span><span><i class="lg na"></i>${t('noData')}</span></div><p class="note">${t('pastNote')}</p>`;
 }
+// Cameras at one spot: the same name but for a number at the end, within a kilometre of each other.
+const camSite = (x) => x.name.replace(/\s*\d+$/, '').trim();
+const camSet = (x) => S.data.cams.filter((y) => camSite(y) === camSite(x) && Math.abs(y.lat - x.lat) < 0.01 && Math.abs(y.lon - x.lon) < 0.012);
 const CAM_LOW_FT = 3000; // roadside cameras below this are folded away on the roads tab
 const rBadge = (lv, status) => `<span class="badge ${lv <= 0 ? (lv < 0 ? 'na' : 'ok') : lv >= 3 ? 'nogo' : 'caution'}">${lv === 4 ? 'CLOSED' : lv < 0 ? esc(status || '?') : 'R' + lv}</span>`;
 function viewRoads() {
@@ -684,8 +687,14 @@ function viewRoads() {
   const dirSeg = `<div class="controls">${seg('direction', S.direction, [['out', `${t('out')} · ${t(r.outboundDir === 'East' ? 'east' : 'west')}`], ['back', `${t('back')} · ${t(r.returnDir === 'East' ? 'east' : 'west')}`]])}</div>`;
   const lay = (k, label) => `<button data-act="mapLayer" data-v="${k}" class="${S.mapShow[k] ? 'on' : ''}" aria-pressed="${S.mapShow[k]}">${label}</button>`;
   const mapHtml = `<div class="chips">${TOMTOM_WEB_KEY ? lay('traffic', t('mapTraffic')) : ''}${lay('inc', t('mapInc'))}${lay('clos', t('mapClos'))}${lay('cams', t('mapCams'))}${FOOD.length ? lay('food', t('mapFood')) : ''}</div><div id="map"></div>
-    <div class="legend"><span><i class="lg ok"></i>${t('mapNone')}</span><span><i class="lg caution"></i>R1 / R2</span><span><i class="lg nogo"></i>${t('mapClosed')}</span></div>${S.mapShow.traffic && TOMTOM_WEB_KEY ? `<p class="note">${t('mapTrafficNote')}</p>` : ''}<p class="note">${t('mapNote')}</p>`;
-  const chain = `<ul class="rows">${c.rows.map((x) => `<li>${rBadge(x.level, x.status)}<div><b>${x.hw !== r.highway ? esc(roads.find((k) => k.highway === x.hw)?.label || x.hw) + ' · ' : ''}${esc(x.name.replace(/\s*\((unselect|holding)[^)]*\)/i, ''))}</b><small>${x.elevFt ? fElev(x.elevFt / 3.28084) + ' · ' : ''}${esc(x.at)}</small>${x.level !== 0 ? `<p>${esc(x.desc)}</p>` : ''}</div></li>`).join('') || `<li class="muted">${t('noData')}</li>`}</ul>`;
+    <div class="legend"><span><i class="lg ok"></i>${t('mapNone')}</span><span><i class="lg caution"></i>R1 / R2</span><span><i class="lg nogo"></i>${t('mapClosed')}</span></div>${S.mapShow.traffic && TOMTOM_WEB_KEY ? `<p class="note">${t('mapTrafficNote')}</p>` : ''}<p class="note">${t('mapNote')}<span class="finep"> ${t('mapWheel')}</span></p>`;
+  // When a checkpoint last changed, as Caltrans writes it ("2026-11-20 11:06"), without the year.
+  const chainAt = (at) => String(at).replace(/^\d{4}-(\d\d)-(\d\d) /, (_, m, dd) => `${+m}/${+dd} `);
+  const chainList = `<ul class="rows">${c.rows.map((x) => `<li>${rBadge(x.level, x.status)}<div><b>${x.hw !== r.highway ? esc(roads.find((k) => k.highway === x.hw)?.label || x.hw) + ' · ' : ''}${esc(x.name.replace(/\s*\((unselect|holding)[^)]*\)/i, ''))}</b><small>${x.elevFt ? fElev(x.elevFt / 3.28084) + ' · ' : ''}${esc(chainAt(x.at))}</small>${x.level !== 0 ? `<p>${esc(x.desc)}</p>` : ''}</div></li>`).join('') || `<li class="muted">${t('noData')}</li>`}</ul>`;
+  // With no control anywhere the list is a dozen rows of R0: one line says so, the rows are a tap away.
+  const chain = c.rows.length > 1 && c.rows.every((x) => x.level === 0)
+    ? `<ul class="rows"><li>${rBadge(0, '')}<div><b>${t('chainAllClear', { n: c.rows.length })}</b></div></li></ul><details><summary>${t('chainShowAll')}</summary>${chainList}</details>`
+    : chainList;
 
   const alts = `<ul class="rows">${r.alternates.map((a) => {
     const x = L.altChain(S.data, a, S.direction);
@@ -700,12 +709,15 @@ function viewRoads() {
   const sgRow = (x) => `<li><span class="badge ${x.matters ? 'caution' : 'na'}">${esc((roads.find((k) => k.highway === x.hw)?.label || x.hw).replace(/^[A-Z]+-/, ''))}</span><div><b>${esc(x.name)}</b>${x.place ? `<small>${esc(x.place)}</small>` : ''}<p class="signmsg">${x.pages.map((pg) => pg.map(esc).join(' / ')).join('<br>')}</p></div></li>`;
   const sgTop = sg.filter((x) => x.matters);
   const sgRest = sg.filter((x) => !x.matters);
-  const signs = `<ul class="rows">${sgTop.map(sgRow).join('') || `<li class="muted">${t('signNone')}</li>`}</ul>${sgRest.length ? `<details><summary>${t('signMore', { n: sgRest.length })}</summary><ul class="rows">${sgRest.map(sgRow).join('')}</ul></details>` : ''}<p class="note">${t('signNote')}</p>`;
-  const signCard = S.data.status.signs ? card('signs', t('signTitle'), signs, `<span class="tag">${fAgo(S.data.status.signs.dataAt || S.data.status.signs.at)}</span>${S.data.status.signs.ok === false ? `<span class="tag bad">${S.data.status.signs.dataAt ? t('srcStaleTag', { v: fAgo(S.data.status.signs.dataAt) }) : t('loadFail')}</span>` : ''}`) : '';
+  // With nothing about the road on any sign the card is its heading and a word; the slogans and what the card
+  // is stay a tap away. The age of the data is the footer's, unless this source failed (the red tag).
+  const sgMore = sgRest.length ? `<details><summary>${t('signMore', { n: sgRest.length })}</summary><ul class="rows">${sgRest.map(sgRow).join('')}</ul></details>` : '';
+  const signs = `${sgTop.length ? `<ul class="rows">${sgTop.map(sgRow).join('')}</ul>` : ''}${sgMore}<details class="snote"><summary>${t('signWhat')}</summary><p class="note">${t('signNote')}</p></details>`;
+  const signCard = S.data.status.signs ? card('signs', t('signTitle'), signs, `${sgTop.length ? '' : `<span class="tag">${t('signNoneTag')}</span>`}${S.data.status.signs.ok === false ? `<span class="tag bad">${S.data.status.signs.dataAt ? t('srcStaleTag', { v: fAgo(S.data.status.signs.dataAt) }) : t('loadFail')}</span>` : ''}`) : '';
 
   const now = Date.now();
   const clRow = (k) => `<li><span class="badge ${L.isFull(k) ? 'nogo' : k.start <= now ? 'caution' : 'na'}">${k.start <= now ? t('activeNow') : t('upcoming')}</span><div><b>${esc(k.from)} → ${esc(k.to)}</b>
-    <small>${esc(k.facility)} · ${esc(k.type)} · ${esc(k.work)} · ${esc(k.dir)}</small><small>${fWhen(k.start)} ${t('until')} ${k.end ? fWhen(k.end) : t('indefinite')}${k.delayMin ? ' · ' + t('delay', { d: k.delayMin }) : ''}${k.total ? ' · ' + t('lanesOf', { a: k.lanes, b: k.total }) : ''}</small>${k.repeat > 1 ? `<small>${t('closRepeat', { n: k.repeat, end: fWhen(k.lastEnd) })}</small>` : ''}</div></li>`;
+    <small>${L.isRamp(k) ? esc(k.facility) + ' · ' : ''}${esc(k.type)} · ${esc(k.work)} · ${esc(k.dir)}</small><small>${fWhen(k.start)} ${t('until')} ${k.end ? fWhen(k.end) : t('indefinite')}${k.delayMin ? ' · ' + t('delay', { d: k.delayMin }) : ''}${k.total && k.lanes > 0 ? ' · ' + t('lanesOf', { a: k.lanes, b: k.total }) : ''}</small>${k.repeat > 1 ? `<small>${t('closRepeat', { n: k.repeat, end: fWhen(k.lastEnd) })}</small>` : ''}</div></li>`;
   // The mountain section first (stable, so each group stays in time order): it is the part with no way round.
   // One row per job: Caltrans cuts a stretch into pieces and logs night work once a night (L.mergeClosures).
   // Whether a piece is on the mountain section is settled before merging, so a stretch that runs up into it counts.
@@ -726,39 +738,54 @@ function viewRoads() {
   const incDir = L.incidentsFor(S.data, on);
   const inc = incDir.length
     ? `<ul class="rows">${incDir.map((x) => `<li><span class="badge ${L.isSerious(x) && L.onMountain(r, x) ? 'caution' : 'na'}">${x.time ? fTime(x.time) : ''}</span><div><b>${esc(x.type)}</b><small>${esc(x.loc)}${x.desc ? ' · ' + esc(x.desc) : ''} · ${esc(x.area)}</small>${x.details.length ? `<p>${x.details.map(esc).join('<br>')}</p>` : ''}</div></li>`).join('')}</ul>`
-    : `<p class="muted">${t('incNoneShort')}</p>`;
+    : '';
 
   const bust = Math.floor(Date.now() / 3e5);
   // The cameras up where it snows are shown at once; the ones below CAM_LOW_FT (nine around Placerville on
   // US-50) are folded away, unless that would leave none. Their pictures load when the list is opened.
-  const camBtn = (x) => `<button class="cam" data-act="cam" data-v="${S.data.cams.indexOf(x)}"><img loading="lazy" alt="${esc(x.name)}" src="${esc(x.img)}?t=${bust}"><span>${esc(x.name)}<small>${x.elevFt ? fElev(x.elevFt / 3.28084) : ''}</small></span></button>`;
-  const camHigh = S.data.cams.filter((x) => !(x.elevFt < CAM_LOW_FT));
-  const camLow = camHigh.length ? S.data.cams.filter((x) => x.elevFt < CAM_LOW_FT) : [];
-  const cams = `<p class="note">${t('camHint')}</p><div class="cams">${(camHigh.length ? camHigh : S.data.cams).map(camBtn).join('')}</div>${camLow.length ? `<details><summary>${t('camLow', { n: camLow.length, v: fElev(CAM_LOW_FT / 3.28084) })}</summary><div class="cams">${camLow.map(camBtn).join('')}</div></details>` : ''}`;
+  // Two lenses on one pole ("Wrights Lake 1" and "2") are one picture here; the other is a tap away in the dialog.
+  const camFirst = S.data.cams.filter((x) => camSet(x)[0] === x);
+  const camBtn = (x) => { const n = camSet(x).length; return `<button class="cam" data-act="cam" data-v="${S.data.cams.indexOf(x)}"><img loading="lazy" alt="${esc(x.name)}" src="${esc(x.img)}?t=${bust}"><span>${esc(n > 1 ? camSite(x) : x.name)}<small>${[x.elevFt ? fElev(x.elevFt / 3.28084) : '', n > 1 ? t('camViews', { n }) : ''].filter(Boolean).join(' · ')}</small></span></button>`; };
+  const camHigh = camFirst.filter((x) => !(x.elevFt < CAM_LOW_FT));
+  const camLow = camHigh.length ? camFirst.filter((x) => x.elevFt < CAM_LOW_FT) : [];
+  const cams = `<p class="note">${t('camHint')}</p><div class="cams">${(camHigh.length ? camHigh : camFirst).map(camBtn).join('')}</div>${camLow.length ? `<details><summary>${t('camLow', { n: camLow.length, v: fElev(CAM_LOW_FT / 3.28084) })}</summary><div class="cams">${camLow.map(camBtn).join('')}</div></details>` : ''}`;
 
   // Places to eat, in the order this direction passes them, timed for the departure picked on the first tab.
   const stops = foodNow();
   // With a long list: a heading per town in driving order, and a switch to hide what will be shut on arrival.
   const many = stops.length > 6;
-  const shown = many && S.foodOpenOnly ? stops.filter((x) => ['open', 'closing'].includes(x.open.state)) : stops;
+  const anyOpen = stops.some((x) => ['open', 'closing'].includes(x.open.state));
+  const shown = many && S.foodOpenOnly && anyOpen ? stops.filter((x) => ['open', 'closing'].includes(x.open.state)) : stops;
   const legs = [];
   for (const x of shown) {
     const k = x.place.town;
     if (legs.at(-1)?.k !== k) legs.push({ k, title: k, rows: [] });
     legs.at(-1).rows.push(x);
   }
-  const foodRows = (rows) => `<ul class="rows">${rows.map((x) => `<li><span class="badge ${foodCls(x.open)}">${fTime(x.ms)}</span><div><b><a href="${esc(foodUrl(x.place))}" target="_blank" rel="noopener">${esc(x.place.name)}</a></b>
-    <small>${esc([x.place.town, x.place.cuisine && nm(x.place.cuisine)].filter(Boolean).join(' · '))}</small><small>${foodOpenText(x.open)}</small>${x.place.note ? `<p>${esc(nm(x.place.note))}</p>` : ''}</div></li>`).join('')}</ul>`;
-  const food = (many ? `<div class="chips"><button data-act="foodOpen" class="${S.foodOpenOnly ? 'on' : ''}" aria-pressed="${!!S.foodOpenOnly}">${t('food.openOnly')}</button></div>` : '') +
-    (shown.length ? (many ? legs.map((g) => `<h3 class="leg">${esc(g.title)} · ${g.rows.length}</h3>${foodRows(g.rows)}`).join('') : foodRows(shown)) : `<p class="muted">${t('food.noneOpen')}</p>`) + `<p class="note">${t('food.note')}</p>`;
+  // Under a town heading the town is not said again on every row. A note several rows of a list share ("not by
+  // the freeway…") is written once under the list, and those rows carry a mark.
+  const foodRows = (rows, town) => {
+    const notes = rows.map((x) => (x.place.note ? nm(x.place.note) : ''));
+    const shared = [...new Set(notes.filter((n, i) => n && notes.indexOf(n) !== i))];
+    const mark = (n) => (shared.length > 1 ? '*'.repeat(shared.indexOf(n) + 1) : '*');
+    return `<ul class="rows">${rows.map((x, i) => `<li><span class="badge ${foodCls(x.open)}">${fTime(x.ms)}</span><div><b><a href="${esc(foodUrl(x.place))}" target="_blank" rel="noopener">${esc(x.place.name)}</a>${shared.includes(notes[i]) ? ` <span class="muted">${mark(notes[i])}</span>` : ''}</b>
+    <small>${esc([town ? '' : x.place.town, x.place.cuisine && nm(x.place.cuisine)].filter(Boolean).join(' · '))}</small><small>${foodOpenText(x.open)}</small>${notes[i] && !shared.includes(notes[i]) ? `<p>${esc(notes[i])}</p>` : ''}</div></li>`).join('')}</ul>${shared.map((n) => `<p class="note">${mark(n)} ${esc(n)}</p>`).join('')}`;
+  };
+  const foodList = (list) => (many ? legs.map((g) => `<h3 class="leg">${esc(g.title)} · ${g.rows.length}</h3>${foodRows(g.rows, true)}`).join('') : foodRows(list));
+  // Leaving in the small hours every place is shut on arrival: one line says so and the list is folded.
+  const noneOpen = !anyOpen;
+  const food = noneOpen
+    ? `<p class="muted">${t('food.noneOpen')}</p><details><summary>${t('food.showAll', { n: stops.length })}</summary>${foodList(shown)}</details><p class="note">${t('food.note')}</p>`
+    : (many ? `<div class="chips"><button data-act="foodOpen" class="${S.foodOpenOnly ? 'on' : ''}" aria-pressed="${!!S.foodOpenOnly}">${t('food.openOnly')}</button></div>` : '') +
+    (shown.length ? foodList(shown) : `<p class="muted">${t('food.noneOpen')}</p>`) + `<p class="note">${t('food.note')}</p>`;
   const foodCard = stops.length ? card('food', t('food.title'), food, `<span class="tag">${S.depart === 'now' ? t('food.fromNow') : t('food.from', { when: fWhen(departMs()) })}</span>`) : '';
 
   // A failed source shows how old its carried-over data is, or "failed" when there is none.
   const st = (k) => { const s = S.data.status[k]; return s?.ok === false ? `<span class="tag bad">${s.dataAt ? t('srcStaleTag', { v: fAgo(s.dataAt) }) : t('loadFail')}</span>` : ''; };
   // The map as the overview, then by how much each one can change the trip: what can stop you, the ways round, the nice-to-haves.
   return dirSeg + card('map', `${r.label} ${t('mapTitle')}`, mapHtml) +
-    card('chain', `${roads.map((k) => k.label).join(' + ')} ${t('chainTitle')}`, chain, `<span class="tag">${S.chainLiveAt ? liveTag(S.chainLiveAt) : fAgo(S.data.generatedAt)}</span>${st('chain')}`) + card('past', `${roads.map((k) => k.label).join(' + ')} ${roads.length > 1 ? t(S.direction) : dirLabel} · ${t('pastTitle')}`, folded.has('past') ? '' : pastHtml()) + signCard + card('inc', t('incTitle'), inc, st('incidents')) + card('clos', t('closTitle'), clos, st('closures')) +
-    wxCard() + card('alts', t('altTitle'), alts) + card('cams', t('camTitle'), cams, st('cams')) + foodCard + `<p class="note pad0">${t('srcTextNote')} · ${t('chainDir', { dir: dirLabel })}</p>`;
+    card('chain', `${roads.map((k) => k.label).join(' + ')} ${t('chainTitle')}`, chain, `${S.chainLiveAt ? `<span class="tag">${liveTag(S.chainLiveAt)}</span>` : ''}${st('chain')}`) + card('past', `${roads.map((k) => k.label).join(' + ')} ${roads.length > 1 ? t(S.direction) : dirLabel} · ${t('pastTitle')}`, folded.has('past') ? '' : pastHtml()) + signCard + card('inc', t('incTitle'), inc, `${incDir.length ? '' : `<span class="tag">${t('incNoneTag')}</span>`}${st('incidents')}`, incDir.length ? '' : 'bare') + card('clos', t('closTitle'), clos, st('closures')) +
+    wxCard() + card('alts', t('altTitle'), alts) + card('cams', t('camTitle'), cams, st('cams')) + foodCard + `<p class="note pad0">${t('srcTextNote')}</p>`;
 }
 
 // ----- resort -----
@@ -1134,11 +1161,13 @@ function alertSettings() {
 }
 function openCam(i) {
   const c = S.data.cams[i];
+  const set = camSet(c);
   stopLive();
   $('#dlg').innerHTML = `<form method="dialog" class="camdlg">${dhead(`${esc(c.name)} <small>${esc(c.place)}</small>`)}<div id="camView"><img alt="${esc(c.name)}" src="${esc(c.img)}?t=${Date.now()}"></div>
     <p class="note" id="camMsg" role="status" hidden></p>
+    ${set.length > 1 ? `<div class="chips">${set.map((x) => `<button type="button" data-act="cam" data-v="${S.data.cams.indexOf(x)}" class="${x === c ? 'on' : ''}" aria-pressed="${x === c}">${esc(x.name)}</button>`).join('')}</div>` : ''}
     <div class="links">${c.stream ? `<button type="button" id="camLive" data-act="camLive" data-v="${i}">▶ ${t('openStream')}</button>` : ''}</div></form>`;
-  $('#dlg').showModal();
+  if (!$('#dlg').open) $('#dlg').showModal();
 }
 
 // Live stream of a roadside camera, played inside the camera dialog.
