@@ -375,6 +375,51 @@ export function chainOn(data, route, direction) {
 // freeway; a "Park & Ride Lot / Full" at Penryn would have made every evening drive home a no-go).
 export const isRamp = (c) => /ramp|connector|rest area|surface street|park|\blot\b|vista|scale|inspection/i.test(c.facility || '');
 export const isFull = (c) => /full/i.test(c.type) && !isRamp(c);
+
+// Caltrans logs one job as many rows: a stretch of roadwork cut into the pieces between cross streets, and
+// the same night work once for every night. Merged for the list on the roads tab: rows that share road,
+// direction, kind of work and hours and follow one another end to end become one stretch (the longest delay
+// and the most lanes closed among them); then rows over the same stretch at the same hours a day apart become
+// the first of them with `repeat`, how many days it runs, and `lastEnd`, when the last one ends.
+// A row marked `mtn` (on the mountain section) marks the stretch it is merged into: one that starts below the
+// mountain section and runs up into it is still a closure on the mountain.
+export function mergeClosures(list) {
+  const same = (a, b, ...keys) => keys.every((k) => (a[k] ?? '') === (b[k] ?? ''));
+  const job = (a, b) => same(a, b, 'hw', 'dir', 'type', 'work', 'facility');
+  const near = (a, b) => Math.abs(a - b) <= 5 * 6e4;
+  const out = [];
+  for (const c of [...list].sort((a, b) => a.start - b.start)) {
+    const run = out.find((m) => job(m, c) && m.start === c.start && (m.end ?? null) === (c.end ?? null) && m.from !== m.to && c.from !== c.to && (m.to === c.from || m.from === c.to));
+    if (!run) { out.push({ ...c }); continue; }
+    if (run.to === c.from) Object.assign(run, { to: c.to, endLat: c.endLat, endLon: c.endLon });
+    else Object.assign(run, { from: c.from, lat: c.lat, lon: c.lon });
+    run.delayMin = Math.max(run.delayMin || 0, c.delayMin || 0);
+    if ((c.lanes || 0) > (run.lanes || 0)) Object.assign(run, { lanes: c.lanes, total: c.total });
+    if (c.mtn) run.mtn = true;
+  }
+  // pieces logged out of order leave two runs that touch: join those too
+  for (let i = 0; i < out.length; i++) for (let j = out.length - 1; j > i; j--) {
+    const a = out[i], b = out[j];
+    if (!job(a, b) || a.start !== b.start || (a.end ?? null) !== (b.end ?? null) || a.from === a.to || b.from === b.to) continue;
+    if (a.to === b.from) Object.assign(a, { to: b.to, endLat: b.endLat, endLon: b.endLon });
+    else if (b.to === a.from) Object.assign(a, { from: b.from, lat: b.lat, lon: b.lon });
+    else continue;
+    a.delayMin = Math.max(a.delayMin || 0, b.delayMin || 0);
+    if ((b.lanes || 0) > (a.lanes || 0)) Object.assign(a, { lanes: b.lanes, total: b.total });
+    if (b.mtn) a.mtn = true;
+    out.splice(j, 1);
+  }
+  const days = [];
+  for (const c of out) {
+    const first = c.end != null && days.find((m) => job(m, c) && same(m, c, 'from', 'to') && near(c.start - m.start, m.repeat * 864e5) && near(c.end - c.start, m.end - m.start));
+    if (!first) { days.push({ ...c, repeat: 1, lastEnd: c.end }); continue; }
+    first.repeat++;
+    first.lastEnd = c.end;
+    first.delayMin = Math.max(first.delayMin || 0, c.delayMin || 0);
+    if ((c.lanes || 0) > (first.lanes || 0)) Object.assign(first, { lanes: c.lanes, total: c.total });
+  }
+  return days;
+}
 // Closures and incidents carry a direction of travel ('East', 'West', 'East / West'). A record with no
 // direction, or one that is not stated, counts for both ways.
 export const inDir = (recDir, dir) => !dir || !recDir || recDir === 'N/A' || recDir.includes(dir);
@@ -525,18 +570,20 @@ export function lastClear(cells, from = 5, to = 21) {
 // One row per day for the week overview: 24 hourly departures each (level + drive time), and the range of
 // drive times shown.
 export function weekOverview(data, dest, ix, direction, nowMs = Date.now(), vehicle = null) {
-  let lo = Infinity;
-  let hi = -Infinity;
   const rows = ix.days.map((day) => {
     const byH = new Map(departureStrip(data, dest, ix, day, direction, nowMs, vehicle).map((s) => [s.h, s]));
-    const cells = Array.from({ length: 24 }, (_, h) => byH.get(h) || { h, day, none: true });
-    for (const c of cells) {
-      if (c.none || c.past || !c.drive) continue;
-      lo = Math.min(lo, c.drive.sec);
-      hi = Math.max(hi, c.drive.sec);
-    }
-    return { day, cells };
+    return { day, cells: Array.from({ length: 24 }, (_, h) => byH.get(h) || { h, day, none: true }) };
   }).filter((r) => r.cells.some((c) => !c.none && !c.past));
+  // The forecast is 168 hours from now, so it ends partway through an eighth day: a last row with only a few
+  // hours of it is left out (under half a day), rather than shown as a stub.
+  if (rows.length > 1 && rows[rows.length - 1].cells.filter((c) => !c.none).length < 12) rows.pop();
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const r of rows) for (const c of r.cells) {
+    if (c.none || c.past || !c.drive) continue;
+    lo = Math.min(lo, c.drive.sec);
+    hi = Math.max(hi, c.drive.sec);
+  }
   return { rows, lo: lo === Infinity ? null : lo, hi: hi === -Infinity ? null : hi };
 }
 

@@ -775,3 +775,50 @@ describe('what to wear on the mountain', () => {
     assert.deepEqual(L.clothing(null), []);
   });
 });
+
+describe('mergeClosures', () => {
+  const row = (from, to, start, end, over = {}) => ({ hw: 'US-50', dir: 'East / West', type: 'One-Way Traffic', work: 'Miscellaneous Work', facility: 'Conventional Hwy', from, to, start, end, delayMin: 10, lanes: 0, total: 2, ...over });
+  test('pieces of one job that follow one another become one stretch', () => {
+    const m = L.mergeClosures([row('B', 'C', NOW, NOW + 9 * H), row('A', 'B', NOW, NOW + 9 * H, { delayMin: 5 }), row('C', 'D', NOW, NOW + 9 * H, { lanes: 1 })]);
+    assert.equal(m.length, 1);
+    assert.deepEqual([m[0].from, m[0].to, m[0].delayMin, m[0].lanes, m[0].repeat], ['A', 'D', 10, 1, 1]);
+  });
+  test('other hours, other work or a gap between them stay apart', () => {
+    assert.equal(L.mergeClosures([row('A', 'B', NOW, NOW + 9 * H), row('B', 'C', NOW + H, NOW + 9 * H)]).length, 2);
+    assert.equal(L.mergeClosures([row('A', 'B', NOW, NOW + 9 * H), row('B', 'C', NOW, NOW + 9 * H, { work: 'Paving' })]).length, 2);
+    assert.equal(L.mergeClosures([row('A', 'B', NOW, NOW + 9 * H), row('C', 'D', NOW, NOW + 9 * H)]).length, 2);
+  });
+  test('the same night work logged once a night is one row that says how long it runs', () => {
+    const night = (d) => row('A', 'B', NOW + d * 24 * H, NOW + d * 24 * H + 12 * H);
+    const m = L.mergeClosures([night(2), night(0), night(1), night(4)]);
+    assert.equal(m.length, 2);
+    assert.deepEqual([m[0].start, m[0].end, m[0].repeat, m[0].lastEnd], [NOW, NOW + 12 * H, 3, NOW + 60 * H]);
+    assert.equal(m[1].repeat, 1);
+  });
+  test('a stretch that runs from the valley up into the mountain section is on the mountain', () => {
+    const m = L.mergeClosures([row('A', 'B', NOW, NOW + H, { mtn: false }), row('B', 'C', NOW, NOW + H, { mtn: true })]);
+    assert.deepEqual([m.length, m[0].mtn], [1, true]);
+    assert.equal(L.mergeClosures([row('B', 'C', NOW, NOW + H, { mtn: true }), row('A', 'B', NOW, NOW + H, { mtn: false })])[0].mtn, true);
+  });
+  test('the rows given are left as they were', () => {
+    const list = [row('A', 'B', NOW, NOW + H), row('B', 'C', NOW, NOW + H)];
+    L.mergeClosures(list);
+    assert.equal(list[0].to, 'B');
+  });
+});
+
+describe('week overview: the stub of an eighth day', () => {
+  const rows = (startH) => {
+    const data = makeData({ t0: T0 + startH * H, generatedAt: T0 + startH * H });
+    return L.weekOverview(data, dest, L.index(data), 'out', T0 + startH * H).rows;
+  };
+  test('a forecast that ends an hour into the eighth day shows seven rows', () => {
+    assert.equal(rows(0).length, 7);
+    assert.equal(rows(1).length, 7);
+    assert.equal(rows(11).length, 7);
+  });
+  test('half a day or more of the eighth day is kept', () => {
+    assert.equal(rows(12).length, 8);
+    assert.equal(rows(23).length, 8);
+  });
+});
