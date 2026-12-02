@@ -566,8 +566,9 @@ function viewVerdict() {
   // Whether the mountain road is driven in the dark: listed with the reasons, without changing the verdict.
   const sun = L.daylight(ev.stops, d.route);
   const light = sun ? [{ key: 'light', level: 'info', msg: !sun.dark.length ? 'lightDay' : sun.before ? 'lightBefore' : 'lightAfter', v: sun }] : [];
-  // The lift wind risk is the resort tab's; it is a reason here only when lifts may actually stop.
-  const all = [...ev.factors, ...light].filter((f) => f.msg !== 'lift_low').sort((a, b) => order[a.level] - order[b.level]);
+  // The lift wind risk is the resort tab's; it is a reason here only when lifts may actually stop, or when its
+  // forecast is old (which can turn the verdict to caution, so it has to be seen).
+  const all = [...ev.factors, ...light].filter((f) => f.msg !== 'lift_low' || f.staleAt).sort((a, b) => order[a.level] - order[b.level]);
   const row = (f) => {
     const tag = f.staleAt ? fAgo(f.staleAt) : ['chain', 'incidents'].includes(f.key) || f.msg === 'driveLive' || f.msg === 'driveDetour' ? liveTag(f.key === 'chain' && S.chainLiveAt) : f.msg === 'driveFc' ? t('fcTag') : ['snow', 'ice', 'alerts', 'wind', 'lift', 'ev'].includes(f.key) ? t('fcTag') : '';
     const link = { chain: '#roads', closures: '#roads', incidents: '#roads', snow: '#roads', ice: '#roads', lift: '#resort', drive: '#roads' }[f.key];
