@@ -846,7 +846,16 @@ function snowCards(d) {
   // From today on: a file from before midnight still begins with yesterday (SN.fromToday).
   const r = SN.fromToday(SNOW.data?.resorts?.[d.id]);
   if (!r) $('#snowsrc').textContent = '';
-  if (!r) return [card('snow', t('snowTitle'), `<p class="muted">${SNOW.failed || SNOW.data ? t('snowNone') : t('loading')}</p>`), ''];
+  if (!r) {
+    // Without the snowfall forecast the days cannot be opened; what the NWS forecast says about the top
+    // (gusts, wind-hold risk, rain, what to wear) is listed here instead, once the forecast has failed.
+    const wait = !(SNOW.failed || SNOW.data);
+    const mtn = L.daily(S.data, S.ix, d.resort.summitPoint, 8, 16).filter((m) => m.n >= 3);
+    const nws = wait ? '' : `<div class="tablewrap"><table class="daily"><thead><tr><th>${t('day')}</th><th>${t('gust')}</th><th>${t('liftRisk')}</th></tr></thead><tbody>${L.skiDays(S.data, d, S.ix).filter((x) => x.n >= 3).map((x) => `<tr>
+      <th>${fDay(x.day)}${x.rain ? `<small class="rain">${t(x.rain === 'all' ? 'rainAll' : 'rainBase')}</small>` : ''}</th><td>${fWind(x.gust)}</td><td>${x.lift ? `<span class="badge ${x.lift.level === 'high' ? 'nogo' : x.lift.level === 'mod' ? 'caution' : 'ok'}">${t(x.lift.level)}</span>` : '–'}</td></tr>`).join('')}</tbody></table></div>
+      <ul class="wear">${mtn.map((m) => `<li><b>${fDay(m.day)}</b><p>${L.clothing(m).map((k) => t('w.' + k)).join(' · ')}</p></li>`).join('')}</ul>`;
+    return [card('snow', t('snowTitle'), `<p class="muted">${wait ? t('loading') : t('snowNone')}</p>${nws}`), ''];
+  }
   const li = S.snowLevel;
   const WIN = [[0, 5], [5, 10], [10, 15]];
   // the resort picked at the top of the page: the three stretches of days as totals
