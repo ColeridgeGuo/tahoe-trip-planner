@@ -45,7 +45,7 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 - One answer for the outbound or the return drive, leaving now or at an hour you pick in the next 7 days.
 - Judged for the vehicle set in Settings: a car that needs chains and has none gets a no-go where an AWD with snow tires gets a caution.
 - Counts snow that is forecast to fall as you cross, and snow that fell in the days before and is still frozen on the road.
-- When to leave, hour by hour and across the week: each hour coloured by the forecast, with its expected drive time.
+- When to leave, in one chart of the next 7 days: each hour coloured by the forecast, with today's row drawn larger and its expected drive times written under it.
 - Tells you when the drive reaches the mountain after dark, and when a thaw or rain earlier may have left ice on the road.
 - A share link that opens the same resort, direction and departure for someone else.
 

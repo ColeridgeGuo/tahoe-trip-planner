@@ -138,7 +138,7 @@ function departMs() {
   return h ? Math.max(h.ms, Date.now()) : Date.now();
 }
 
-// The hour picked on the strip, if it is still ahead: the departure a change alert can be set for.
+// The hour picked, if it is still ahead: the departure a change alert can be set for.
 function pickedHour() {
   if (S.depart === 'now' || !S.ix) return null;
   const h = S.ix.hours.find((x) => x.day === S.depart.day && x.h === S.depart.h);
@@ -253,7 +253,6 @@ const folded = new Set(store.get('folded', []));
 // One icon per card, shown left of its title.
 const CARD_IC = {
   basis: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-  strip: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   week: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
   along: '<path d="M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25"/><path d="M8 16h.01M8 20h.01M12 18h.01M12 22h.01M16 16h.01M16 20h.01"/>',
   daily: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
@@ -542,7 +541,7 @@ function viewVerdict() {
     <select data-change="hour" aria-label="${t('stripTitle')}">${strip.filter((x) => !x.past).map((x) => `<option value="${x.h}" ${x.h === S.depart.h ? 'selected' : ''}>${x.h % 12 || 12} ${x.h < 12 ? 'am' : 'pm'}</option>`).join('')}</select></span>` : ''}
   </div>${S.shareGone ? `<p class="note">${t('shareGone')}</p>` : ''}`;
 
-  // Change alert for this direction: the one that is on, and a button to watch the hour picked on the strip.
+  // Change alert for this direction: the one that is on, and a button to watch the hour picked.
   const plan = alerts.plan(d.id, S.direction);
   const sel = pickedHour();
   const busy = alerts.status() === 'busy';
@@ -569,21 +568,14 @@ function viewVerdict() {
     return `<li class="${f.level}">${dot(f.level)}<div><div class="ft">${t('f.' + f.key)}${tag ? `<span class="tag">${tag}</span>` : ''}${link ? `<a class="more" href="${link}">›</a>` : ''}</div><div class="fm">${factorText(f)}${f.staleAt ? ` <span class="muted">${t('m.srcStale', { v: fAgo(f.staleAt) })}</span>` : ''}</div></div></li>`;
   }).join('');
 
-  const hasDrive = strip.some((x) => x.drive && !x.past);
-  const stripHtml = `<div class="strip" role="group">${strip.map((s) => {
-    const sel = pick ? S.depart.h === s.h : L.hourOf(dm) === s.h;
-    return `<button data-act="hour" data-v="${s.h}" class="${s.past ? 'past' : s.level}${s.heavy && !s.past ? ' heavy' : ''} ${sel ? 'sel' : ''}" ${s.past ? 'disabled' : ''} title="${fHour(s.h)}"><i></i><span>${s.h % 3 === 0 ? fHour(s.h) : ''}</span>${hasDrive ? `<span class="dr">${s.h % 3 === 0 && s.drive && !s.past ? fDur(s.drive.sec, true) : ''}</span>` : ''}</button>`;
-  }).join('')}</div>
-  <p class="note">${t('stripHint')}${hasDrive ? ' ' + t('stripDrive') : ''}</p>`;
-
   const along = `<div class="tablewrap"><table><thead><tr><th></th><th>${t('time')}</th><th>${t('temp')}</th><th>${t('snowRate')}</th><th>${t('snowLevel')}</th><th>${t('gust')}</th></tr></thead><tbody>${ev.stops.map((s) => `<tr>
       <th>${esc(nm(s.point.name))}<small>${fElev(s.elevM)}</small></th><td>${fTime(s.ms)}${L.sunDown(s.point.lat, s.point.lon, s.ms) ? `<span class="night" title="${t('nightTip')}" aria-label="${t('nightTip')}">${svg('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>')}</span>` : ''}</td>${s.missing ? `<td colspan="4" class="muted">${t('noData')}</td>` : `<td>${fT0(s.temp)}</td><td class="${s.snow >= L.TH.snowHeavy ? 'bad' : s.snow >= L.TH.snowLight ? 'warn' : ''}">${s.snow > 0 ? fSnow(s.snow) + '/h' : s.qpf > 0.1 ? '🌧' : '–'}</td><td>${fElev(s.snowLevel)}</td><td>${fWind(s.gust)}</td>`}</tr>`).join('')}</tbody></table></div>`;
 
-  return controls + alertRow + hero + card('basis', t('basis'), `<ul class="factors">${factors}</ul>`) + card('strip', `${t('stripTitle')} · ${fDay(day)}`, stripHtml) + card('week', t('wkTitle'), folded.has('week') ? '' : weekHtml()) + card('along', t('alongTitle'), along);
+  return controls + alertRow + hero + card('basis', t('basis'), `<ul class="factors">${factors}</ul>`) + card('week', t('wkTitle'), folded.has('week') ? '' : weekHtml()) + card('along', t('alongTitle'), along);
 }
 
-// Week overview: one row of 24 bars per day, for both directions. Colour is the forecast risk (same as the
-// hourly strip), bar height is the drive time for leaving at that hour.
+// Week overview: one row of 24 bars per day for the direction picked. Colour is the forecast risk, bar height
+// is the drive time for leaving at that hour. Today's row is taller, with the drive times written under it.
 function weekHtml() {
   const d = dest();
   const now = Date.now();
@@ -593,14 +585,17 @@ function weekHtml() {
     const wk = L.weekOverview(S.data, d, S.ix, dir, now, S.vehicle);
     const span = wk.hi - wk.lo;
     const ends = dir === 'out' ? [d.route.points[0], town] : [town, d.route.points[0]];
-    const rows = wk.rows.map((r) => `<div class="wkrow"><div class="wklab"><b>${fDay(r.day)}</b></div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
+    const today = L.dayKey(now);
+    // under today's row, the drive time for leaving at every third hour, written out
+    const times = (r) => (r.cells.some((c) => c.drive && !c.past) ? `<div class="wkrow wkdr" aria-hidden="true"><span></span><div class="wkbars">${r.cells.map((c) => `<span>${c.h % 3 === 0 && c.drive && !c.past ? fDur(c.drive.sec, true) : ''}</span>`).join('')}</div></div>` : '');
+    const rows = wk.rows.map((r) => `<div class="wkrow${r.day === today ? ` today${d.driveTimes === 'maps' ? ' flat' : ''}` : ''}"><div class="wklab"><b>${fDay(r.day)}</b></div><div class="wkbars" role="group" aria-label="${fDay(r.day)}">${r.cells.map((c) => {
       if (c.none) return '<span></span>';
       const drive = c.drive && !c.past;
       const pct = drive ? Math.round(30 + 70 * (span > 60 ? (c.drive.sec - wk.lo) / span : 0.5)) : 30;
-      const sel = S.depart !== 'now' && S.direction === dir && S.depart.day === r.day && S.depart.h === c.h;
+      const sel = S.direction === dir && (S.depart === 'now' ? r.day === today && c.h === L.hourOf(now) : S.depart.day === r.day && S.depart.h === c.h); // leaving now: this hour
       const tip = `${fDay(r.day)} ${fHour(c.h)}${drive ? ' · ' + fDur(c.drive.sec, true) : ''}`;
       return `<button data-act="wk" data-v="${dir}|${r.day}|${c.h}" class="${c.past ? 'past' : c.level}${c.heavy && !c.past ? ' heavy' : ''}${drive || d.driveTimes === 'maps' ? '' : ' nd'}${sel ? ' sel' : ''}" ${c.past ? 'disabled' : ''} title="${tip}" aria-label="${tip}"><i style="height:${pct}%"></i></button>`;
-    }).join('')}</div></div>`).join('');
+    }).join('')}</div></div>${r.day === today ? times(r) : ''}`).join('');
     return `<h3 class="wkdir">${t(dir)} · ${esc(nm(ends[0].name))} → ${esc(nm(ends[1].name))}${wk.lo == null ? '' : `<span>${t('driveLabel')} ${fDur(wk.lo, true)} – ${fDur(wk.hi, true)}</span>`}</h3><div class="wk">${head}${rows}</div>`;
   };
   return block(S.direction) + `<div class="legend"><span><i class="lg ok"></i>${t('wkOk')}</span><span><i class="lg caution"></i>${t('wkCaution')}</span><span><i class="lg caution heavy"></i>${t('wkHeavy')}</span><span><i class="lg nogo"></i>${t('wkNogo')}</span></div><p class="note">${t(d.driveTimes === 'maps' ? 'wkHintMaps' : 'wkHint')}</p>`;
