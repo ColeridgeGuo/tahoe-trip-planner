@@ -384,6 +384,12 @@ describe('the powder score', () => {
     for (let h = -17; h <= -12; h++) e = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, e);
     assert.equal(e.resorts[dest.id].before.eve[0], 44);
     assert.equal(SN.powder(e.resorts[dest.id], 1, 0).fresh, 88 + 176);
+    // the day the clocks go back has 25 hours: yesterday's 16 h is still found
+    const fall = Date.parse('2026-11-01T08:00:00-08:00');
+    const hour16 = Date.parse('2026-10-31T16:00:00-07:00');
+    const lv = [{}, {}, {}];
+    const one = SN.carryBefore({ hourly: { t0: hour16, snow: lv.map(() => [160]) } }, { levels: lv, days: [{ day: '2026-11-01' }], hourly: { t0: fall } });
+    assert.equal(one.before.mm[0], 160);
     // and a file from late yesterday read today keeps the part of the evening it had already passed
     let g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - 18 * H);
     for (let h = -17; h <= -12; h++) g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, g); // to 20 h

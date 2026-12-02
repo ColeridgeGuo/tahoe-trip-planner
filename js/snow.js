@@ -251,24 +251,31 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
 // current hour: yesterday from the lifts' closing and today up to the hour the new forecast starts, as the
 // files before had it hour by hour. Each file hands the hours gone by on to the next (`past`), so an evening
 // that passes across several fetches is still whole the next morning.
-//   past    { t0, snow: [level][hour] } mm, the hours from yesterday's closing to this forecast's first
+//   past    { t0, snow: [level][hour] } mm, the PAST_HOURS before this forecast's first (0 before yesterday's closing)
 //   before  { day, mm: [top, mid, base], eve }: of those, what counts for the first day (up to today's
 //           closing) and, in `eve`, what has fallen since: this evening so far, which is tomorrow's
 // Null without a last file.
+const PAST_HOURS = 33; // from yesterday's closing to the end of today, with an hour to spare
 export function carryBefore(prev, r) {
   const ph = prev?.hourly;
   if (!ph?.snow || !r?.days?.length) return null;
   const t0 = r.hourly.t0;
-  const mid = t0 - hourOf(t0) * H; // today's midnight
-  const from = mid - (24 - PARTS[1]) * H;
-  const n = Math.max(0, Math.round((t0 - from) / H));
+  // Hours are sorted by the Pacific calendar, not by counting back, so a day of 23 or 25 hours is right too.
+  const day = r.days[0].day;
+  const yday = dayKey(t0 - (hourOf(t0) + 12) * H);
+  const from = t0 - PAST_HOURS * H;
   const at = (src, li, ms) => { const j = Math.round((ms - src.t0) / H); return j >= 0 ? src.snow[li]?.[j] : undefined; };
-  const snow = r.levels.map((_, li) => Array.from({ length: n }, (_, k) => {
+  const kind = Array.from({ length: PAST_HOURS }, (_, k) => {
     const ms = from + k * H;
-    return (ms < ph.t0 ? prev.past && at(prev.past, li, ms) : at(ph, li, ms)) || 0;
+    const [d, h] = [dayKey(ms), hourOf(ms)];
+    return (d === yday && h >= PARTS[1]) || (d === day && h < PARTS[1]) ? 'mm' : d === day ? 'eve' : null;
+  });
+  const snow = r.levels.map((_, li) => kind.map((kd, k) => {
+    const ms = from + k * H;
+    return (kd && (ms < ph.t0 ? prev.past && at(prev.past, li, ms) : at(ph, li, ms))) || 0;
   }));
-  const mm = snow.map((row) => r1(row.reduce((s, v, k) => s + (k < 24 ? v : 0), 0)));
-  const eve = snow.map((row) => r1(row.reduce((s, v, k) => s + (k >= 24 ? v : 0), 0)));
+  const sum = (kd) => snow.map((row) => r1(row.reduce((s, v, k) => s + (kind[k] === kd ? v : 0), 0)));
+  const [mm, eve] = [sum('mm'), sum('eve')];
   return { past: { t0: from, snow }, before: { day: r.days[0].day, mm, eve } };
 }
 
