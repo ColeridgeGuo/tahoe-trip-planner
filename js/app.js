@@ -1074,8 +1074,11 @@ function viewResort() {
   const [seas, seasNote] = folded.has('obs') ? ['', ''] : seasonHtml(d);
   const pick = (d.resort.snotel || []).filter((x) => SEASON.data?.stations?.[x.id]);
   const row = (id) => { const k = pick.findIndex((c) => c.id === id); return !seas || pick.length < 2 || k < 0 ? '' : ` role="button" tabindex="0" data-act="obsSt" data-v="${k}" aria-pressed="${k === Math.min(S.obsSt, pick.length - 1)}"`; };
-  const obs = snAt ? `<div class="tablewrap"><table class="daily obst"><thead><tr><th>${t('obsStation')}</th><th>${t('obsDepth')}</th><th>${t('obs24')}</th><th>${t('temp')}</th></tr></thead><tbody>${sn.filter((x) => x.at && cfg(x.id)).map((x) => `<tr${row(x.id)}>
-    <th>${esc(cfg(x.id).name)}<small>${esc(nm(cfg(x.id).where))} · ${fElev(cfg(x.id).elevFt / 3.28084)}</small></th><td>${fSnow(x.depth)}</td><td>${fDelta(x.d24)}</td><td>${fT0(x.temp)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('obsNone')}</p>`;
+  // A station with no reading this hour but a record below keeps its row, with dashes, so it can still be picked.
+  const read = sn.filter((x) => x.at && cfg(x.id));
+  const rows = [...read, ...(seas && pick.length > 1 ? pick.filter((c) => !read.some((x) => x.id === c.id)).map((c) => ({ id: c.id })) : [])];
+  const obs = rows.length ? `<div class="tablewrap"><table class="daily obst"><thead><tr><th>${t('obsStation')}</th><th>${t('obsDepth')}</th><th>${t('obs24')}</th><th>${t('temp')}</th></tr></thead><tbody>${rows.map((x) => `<tr${row(x.id)}>
+    <th>${esc(cfg(x.id).name)}<small>${esc(nm(cfg(x.id).where))} · ${fElev(cfg(x.id).elevFt / 3.28084)}</small></th>${x.at ? `<td>${fSnow(x.depth)}</td><td>${fDelta(x.d24)}</td><td>${fT0(x.temp)}</td>` : '<td>–</td><td>–</td><td>–</td>'}</tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('obsNone')}</p>`;
   const obsHow = snAt ? `<details class="snote"><summary>${t('obsHow', { when: fWhen(snAt) })}</summary><p class="note">${t('obsNote')}${seasNote}</p></details>` : '';
   const stObs = S.data.status.snotel;
   const obsCard = (d.resort.snotel || []).length ? card('obs', `${t('obsTitle')} · SNOTEL`, obs + seas + obsHow, stObs?.ok === false ? `<span class="tag bad">${stObs.dataAt ? t('srcStaleTag', { v: fAgo(stObs.dataAt) }) : t('loadFail')}</span>` : '') : '';
