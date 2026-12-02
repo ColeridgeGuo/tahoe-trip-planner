@@ -7,6 +7,7 @@ import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, q
 import { chainFor, chainOn, roadsOf, isDetour, historyFile, pastFile, dayKey } from '../js/logic.js';
 import { omUrl, buildSnow, ensUrl, buildEns } from '../js/snow.js';
 import { seasonUrl, seasonStations } from '../js/season.js';
+import { avyUrl, avyFile } from '../js/avalanche.js';
 
 const UA = 'tahoe-trip-planner (personal trip dashboard, github pages)';
 const pad = (d) => String(d).padStart(2, '0');
@@ -515,4 +516,23 @@ for (const dest of DESTINATIONS) {
   }
   if (season) await writeFile(new URL('../data/season.json', import.meta.url), JSON.stringify(season));
   console.log('season', season ? `${Object.keys(season.stations).length} stations (${Math.round((Date.now() - season.at) / 36e5)} h old)` : 'none');
+}
+
+// data/avalanche.json: the Sierra Avalanche Center's backcountry danger rating for today and tomorrow
+// (js/avalanche.js). It is issued once a day in the morning; the file is renewed every hour so the new one
+// shows soon after it is out. A failure publishes the last file again, and the page drops one that no
+// longer covers today.
+{
+  const AVY_EVERY_MS = 55 * 6e4;
+  const prev = await published('avalanche');
+  let avy = prev;
+  if (!prev?.at || Date.now() - prev.at >= AVY_EVERY_MS) {
+    try {
+      avy = avyFile(await get(avyUrl(), { tries: 2 }));
+    } catch (e) {
+      console.error(`[avalanche] ${e.message}`);
+    }
+  }
+  if (avy) await writeFile(new URL('../data/avalanche.json', import.meta.url), JSON.stringify(avy));
+  console.log('avalanche', avy ? `${avy.days.map((d) => `${d.upper}/${d.middle}/${d.lower}`).join(' ')} (${Math.round((Date.now() - avy.at) / 6e4)} min old)` : 'none');
 }

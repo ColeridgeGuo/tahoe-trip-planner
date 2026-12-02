@@ -99,6 +99,15 @@ export const STR = {
     syncWhy: { token: 'GitHub 不认这个令牌：可能粘贴的不是令牌、没复制完整，或已过期。点“断开”后重新粘贴。', scope: '这个令牌没有 gist 权限，或用量超限。请生成一个勾选了 gist 的令牌，点“断开”后重新粘贴。', github: 'GitHub 那边出错了，稍后再试。', net: '连不上 GitHub，检查网络后再试。' },
     unsaved: '令牌还没保存，要保存吗？', discard: '不保存',
     syncTitle: 'GitHub 同步', syncHelp: '变化提醒要用到。在 GitHub 生成一个只勾选 gist 权限的令牌，每台设备粘贴一次。提醒的设置存在你自己的私密 Gist 里，令牌只保存在这台设备的浏览器里。', tokenPh: 'GitHub 令牌 (ghp_… 或 github_pat_…)', save: '保存并同步', disconnect: '断开', makeToken: '生成令牌', close: '关闭',
+    avy: {
+      title: '雪崩危险 · 雪场外', l1: '低', l2: '中等', l3: '较高', l4: '高', l5: '极高',
+      upper: '林线以上', middle: '林线附近', lower: '林线以下', problems: '主要问题：', size: '规模 {v}', more: '看完整预报',
+      lk: { unlikely: '不太可能', possible: '有可能', likely: '很可能', verylikely: '非常可能', certain: '几乎肯定', almostcertain: '几乎肯定' },
+      advice1: '大体安全，个别地形上仍要留意。', advice2: '特定地形上要提高警惕，仔细判断雪况和地形。', advice3: '危险的雪崩条件，需要谨慎评估雪层、选线保守。',
+      advice4: '非常危险，不建议进入雪崩地形。', advice5: '极端危险，避开所有雪崩地形。',
+      note: '只针对雪场边界以外的野外和界外；雪场内有巡逻队做雪崩控制。Sierra Avalanche Center {when} 发布，每天早上更新。',
+      noteOutlook: '只针对雪场边界以外的野外和界外；雪场内有巡逻队做雪崩控制。这是 Sierra Avalanche Center 前一天（{when}）给的展望，今天的预报早上发布。',
+    },
     al: {
       title: '变化提醒', help: '在“建议”页选好出发时间后开提醒：出行结论或链条管制等级一变，或者车程比上次通知时多出或少了 30 分钟以上，就推送到这台设备；出发前一晚 8 点和出发前 2 小时还会各发一条汇总。每 15 分钟检查一次，到出发为止。每个雪场的去程和返程可以各设一个。',
       remind: '有变化提醒我', move: '改成提醒这个时间', on: '已开提醒 · {when}出发', off: '取消提醒', saving: '保存中…', failed: '提醒没保存成功，请再试一次。',
@@ -221,6 +230,15 @@ export const STR = {
     syncWhy: { token: 'GitHub rejected this token: it may not be a token, may be incomplete, or has expired. Disconnect and paste it again.', scope: 'This token lacks the gist permission, or is over its rate limit. Create one with gist ticked, disconnect, and paste it again.', github: 'GitHub returned an error. Try again later.', net: 'Could not reach GitHub. Check the connection and try again.' },
     unsaved: 'The token is not saved yet. Save it?', discard: 'Don’t save',
     syncTitle: 'GitHub sync', syncHelp: 'Needed for change alerts. Create a GitHub token with only the gist scope and paste it once per device. The alert settings live in a private Gist of yours; the token stays in this browser.', tokenPh: 'GitHub token (ghp_… or github_pat_…)', save: 'Save and sync', disconnect: 'Disconnect', makeToken: 'Create token', close: 'Close',
+    avy: {
+      title: 'Avalanche · backcountry', l1: 'Low', l2: 'Moderate', l3: 'Considerable', l4: 'High', l5: 'Extreme',
+      upper: 'Above treeline', middle: 'Near treeline', lower: 'Below treeline', problems: 'Main problems: ', size: 'size {v}', more: 'Full forecast',
+      lk: { unlikely: 'unlikely', possible: 'possible', likely: 'likely', verylikely: 'very likely', certain: 'certain', almostcertain: 'almost certain' },
+      advice1: 'Generally safe; watch for unstable snow on isolated terrain features.', advice2: 'Heightened conditions on specific terrain features; evaluate snow and terrain carefully.', advice3: 'Dangerous avalanche conditions; careful snowpack evaluation and cautious route-finding are essential.',
+      advice4: 'Very dangerous; travel in avalanche terrain is not recommended.', advice5: 'Extraordinarily dangerous; avoid all avalanche terrain.',
+      note: 'For the backcountry outside the resort boundaries only; inside, ski patrol does avalanche control. Issued by the Sierra Avalanche Center {when}, renewed every morning.',
+      noteOutlook: 'For the backcountry outside the resort boundaries only; inside, ski patrol does avalanche control. This is the outlook the Sierra Avalanche Center gave the day before ({when}); today\'s forecast comes out in the morning.',
+    },
     al: {
       title: 'Change alerts', help: 'Pick a departure time on the Verdict tab and turn on the alert: this device gets a notification whenever the verdict or the chain-control level changes, or the drive time moves 30 minutes or more from the last one reported, plus a summary at 8 pm the evening before and two hours before leaving. Checked every 15 minutes until you leave. One each for the outbound and the return trip, per resort.',
       remind: 'Alert me if this changes', move: 'Watch this time instead', on: 'Alert on · leaving {when}', off: 'Turn off', saving: 'Saving…', failed: 'The alert was not saved. Please try again.',

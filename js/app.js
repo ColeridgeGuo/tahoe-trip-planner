@@ -8,6 +8,7 @@ import * as L from './logic.js';
 import { shareQuery, parseShare, sharedDepart } from './share.js';
 import * as SN from './snow.js';
 import { seasonStats } from './season.js';
+import { avyView } from './avalanche.js';
 
 const TZ = 'America/Los_Angeles';
 const $ = (s) => document.querySelector(s);
@@ -258,6 +259,7 @@ const CARD_IC = {
   hourly: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   wx: '<path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 11.5 3.75 3.75 0 0 0 7 19z"/>',
   map: '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/>',
+  avy: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
   chain: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   past: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l-4 2"/>',
   inc: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
@@ -778,6 +780,34 @@ function loadSeason() {
     .catch(() => null) // no network, or a body that does not read: try again later
     .then((j) => { const had = SEASON.data; SEASON.data = j?.stations ? j : SEASON.data; SEASON.at = Date.now(); SEASON.loading = null; if (SEASON.data !== had && S.tab === 'resort' && S.data) softRender(); });
 }
+// ----- avalanche danger (resort tab): the backcountry forecast for the mountains around the lake -----
+const AVY = { data: null, at: 0, loading: null };
+function loadAvy() {
+  if (AVY.loading || Date.now() - AVY.at < 30 * 6e4) return;
+  AVY.loading = fetch(`data/avalanche.json?ts=${Math.floor(Date.now() / 36e5)}`, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((j) => { const had = AVY.data; AVY.data = j?.days ? j : AVY.data; AVY.at = Date.now(); AVY.loading = null; if (AVY.data !== had && S.tab === 'resort' && S.data) softRender(); });
+}
+const AVY_PROBLEMS = { 'Wind Slab': '风板', 'Storm Slab': '新雪板', 'Persistent Slab': '持续性雪板', 'Deep Persistent Slab': '深层持续性雪板', 'Wet Slab': '湿雪板', 'Loose Dry': '干松雪', 'Loose Wet': '湿松雪', 'Dry Loose': '干松雪', 'Wet Loose': '湿松雪', 'Cornice': '雪檐', 'Cornice Fall': '雪檐崩落', 'Glide': '滑移雪崩', 'Glide Avalanche': '滑移雪崩' };
+// Nothing when there is no forecast for today (out of season, or the file is missing or old): no empty card.
+function avyCard() {
+  loadAvy();
+  const v = avyView(AVY.data);
+  if (!v) return '';
+  const lv = (n) => `<span class="avy l${n}">${n ? `${n} ${t(`avy.l${n}`)}` : '–'}</span>`;
+  const today = L.dayKey(Date.now());
+  const rows = ['upper', 'middle', 'lower'].map((k) => `<tr><th>${t(`avy.${k}`)}</th>${v.days.map((d) => `<td>${lv(d[k])}</td>`).join('')}</tr>`).join('');
+  const table = `<div class="tablewrap"><table class="daily avyt"><thead><tr><th></th>${v.days.map((d) => `<th>${d.day === today ? t('today') : fDay(d.day)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const size = (p) => (p.size ? t('avy.size', { v: p.size[0] === p.size[1] ? `D${p.size[0]}` : `D${p.size[0]}–D${p.size[1]}` }) : '');
+  const zh = S.lang === 'zh';
+  const lk = (p) => { const k = `avy.lk.${p.likelihood.replace(/\s+/g, '')}`; const x = t(k); return x === k ? esc(p.likelihood) : x; };
+  const one = (p) => { const more = [p.likelihood ? lk(p) : '', size(p)].filter(Boolean).join(zh ? '，' : ', '); return `${esc(zh ? AVY_PROBLEMS[p.name] || p.name : p.name)}${more ? (zh ? `（${more}）` : ` (${more})`) : ''}`; };
+  const probs = v.problems.length ? `<p class="avyp"><b>${t('avy.problems')}</b>${v.problems.map(one).join(zh ? '、' : ', ')}</p>` : '';
+  const note = `<p class="note">${t(v.outlook ? 'avy.noteOutlook' : 'avy.note', { when: fWhen(AVY.data.published) })} <a href="${esc(AVY.data.link)}" target="_blank" rel="noopener">${t('avy.more')}</a></p>`;
+  return card('avy', t('avy.title'), `<p class="avyl">${t(`avy.advice${v.top}`)}</p>${table}${probs}${note}`, `<span class="tag avy l${v.top}">${t(`avy.l${v.top}`)}</span>`);
+}
+
 // One station's record under the readings: how much the depth rose over the last days and the season, the
 // snowpack against past years, the last seven days as bars and the depth since October as a line.
 function seasonHtml(d) {
@@ -967,7 +997,7 @@ function viewResort() {
   // Everything about the mountain: the forecast (a day opens with its snow, wind, wind-hold risk and what to
   // wear), what the stations measured, the cameras.
   const [snow, day] = snowCards(d);
-  return snow + day + obsCard + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
+  return snow + day + obsCard + avyCard() + card('rcams', t('resortCams'), cams) + card('links', t('official'), links);
 }
 
 // ----- dialogs -----
