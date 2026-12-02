@@ -375,6 +375,14 @@ describe('the powder score', () => {
     const next = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + H, { resorts: { [dest.id]: now } }).resorts[dest.id];
     assert.equal(next.before.mm[0], 187);
     assert.equal(SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW).resorts[dest.id].before, undefined);
+    // an evening that passes hour by hour across fetches is whole the next morning
+    let f = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - 18 * H); // 14 h yesterday
+    for (let h = -17; h <= 0; h++) f = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, f);
+    assert.equal(f.resorts[dest.id].before.mm[0], 176);
+    // and a file from late yesterday read today keeps the part of the evening it had already passed
+    let g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - 18 * H);
+    for (let h = -17; h <= -12; h++) g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, g); // to 20 h
+    assert.equal(SN.fromToday(g.resorts[dest.id], NOW).before.mm[0], 88);
     // yesterday's file read today: its last evening is carried over
     const stale = SN.fromToday(old.resorts[dest.id], NOW);
     assert.equal(stale.before.mm[0], 88);

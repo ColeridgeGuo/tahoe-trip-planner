@@ -249,22 +249,25 @@ export function resortSnow(dest, series, nowMs = Date.now()) {
 // nothing, where the NWS forecast is not on hand).
 // The snow that counts toward today's powder score and is already behind the forecast, which begins at the
 // current hour: yesterday from the lifts' closing and today up to the hour the new forecast starts, as the
-// last file had it hour by hour. { day, mm: [top, mid, base] }, or null without a last file.
+// files before had it hour by hour. Each file hands the hours gone by on to the next (`past`), so an evening
+// that passes across several fetches is still whole the next morning.
+//   past    { t0, snow: [level][hour] } mm, the hours from yesterday's closing to this forecast's first
+//   before  { day, mm: [top, mid, base] }: of those, what counts for the first day (up to today's closing)
+// Null without a last file.
 export function carryBefore(prev, r) {
   const ph = prev?.hourly;
   if (!ph?.snow || !r?.days?.length) return null;
-  const day = r.days[0].day;
   const t0 = r.hourly.t0;
   const mid = t0 - hourOf(t0) * H; // today's midnight
-  const mm = r.levels.map((_, li) => {
-    let s = prev.before?.day === day ? prev.before.mm?.[li] ?? 0 : 0;
-    (ph.snow[li] || []).forEach((v, j) => {
-      const ms = ph.t0 + j * H;
-      if (v && ms < t0 && ms >= mid - (24 - PARTS[1]) * H && ms < mid + PARTS[1] * H) s += v;
-    });
-    return r1(s);
-  });
-  return { day, mm };
+  const from = mid - (24 - PARTS[1]) * H;
+  const n = Math.max(0, Math.round((t0 - from) / H));
+  const at = (src, li, ms) => { const j = Math.round((ms - src.t0) / H); return j >= 0 ? src.snow[li]?.[j] : undefined; };
+  const snow = r.levels.map((_, li) => Array.from({ length: n }, (_, k) => {
+    const ms = from + k * H;
+    return (ms < ph.t0 ? prev.past && at(prev.past, li, ms) : at(ph, li, ms)) || 0;
+  }));
+  const mm = snow.map((row) => r1(row.reduce((s, v, k) => s + (k < 24 ? v : 0), 0)));
+  return { past: { t0: from, snow }, before: { day: r.days[0].day, mm } };
 }
 
 // `last` is the file this one replaces, for carryBefore.
@@ -274,8 +277,7 @@ export function buildSnow(json, dests, nws = {}, nowMs = Date.now(), last = null
   for (const d of dests) {
     const n = nwsSeries(nws[d.id], d);
     resorts[d.id] = resortSnow(d, { ...om[d.id], ...(n ? { nws: n } : {}) }, nowMs);
-    const before = carryBefore(last?.resorts?.[d.id], resorts[d.id]);
-    if (before) resorts[d.id].before = before;
+    Object.assign(resorts[d.id], carryBefore(last?.resorts?.[d.id], resorts[d.id]));
   }
   return { at: nowMs, resorts };
 }
@@ -299,7 +301,9 @@ export function fromToday(r, nowMs = Date.now()) {
   if (skip < 0) return null;
   if (!skip) return r;
   // the evening of the last day dropped still counts toward today's powder score
-  const before = { day: r.days[skip].day, mm: r.levels.map((_, li) => r.days[skip - 1].parts?.[li][2] ?? 0) };
+  // (what is left of it in the forecast, and what had already fallen when the file was written)
+  const gone = (li) => (r.past?.snow[li] || []).reduce((t, v, k) => { const ms = r.past.t0 + k * H; return t + (dayKey(ms) === r.days[skip - 1].day && hourOf(ms) >= PARTS[1] ? v : 0); }, 0);
+  const before = { day: r.days[skip].day, mm: r.levels.map((_, li) => r1((r.days[skip - 1].parts?.[li][2] ?? 0) + gone(li))) };
   return { ...r, before, days: r.days.slice(skip), models: Object.fromEntries(Object.entries(r.models).map(([id, m]) => [id, m.slice(skip)])) };
 }
 
