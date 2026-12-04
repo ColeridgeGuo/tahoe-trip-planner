@@ -142,6 +142,10 @@ h3.sub{margin:0.875rem 0 0.375rem;font-size:0.8125rem;color:var(--mute);font-wei
 .sbar i{width:62%;min-height:1px;background:var(--snow);border-radius:0.1875rem 0.1875rem 0 0}
 .sbar i.big,.skey i.big{background:var(--powder)}.sbar i.mix,.skey i.mix{background:var(--mix)}
 .sv.big{color:var(--powder)}.sv.mix{color:var(--mix)}
+/* today's bar: the part that has already fallen, hatched, under what is still to come */
+.sbar i{position:relative;overflow:hidden}
+.sbar i b,.skey i.gone{background-image:repeating-linear-gradient(135deg,transparent 0 2px,var(--card) 2px 3.5px)}
+.sbar i b{position:absolute;left:0;right:0;bottom:0;border-top:1px solid var(--card)}
 .skey i{display:inline-block;width:0.625rem;height:0.625rem;border-radius:0.125rem;background:var(--snow);margin-right:0.25rem;vertical-align:-1px}
 .sbar u{position:absolute;left:50%;width:1.5px;margin-left:-0.75px;background:var(--ink);opacity:.7;text-decoration:none}
 .sd{margin-top:0.1875rem;color:var(--mute)}.sdd{color:var(--mute);font-size:0.625rem}
