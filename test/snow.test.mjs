@@ -394,6 +394,14 @@ describe('the powder score', () => {
     let g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW - 18 * H);
     for (let h = -17; h <= -12; h++) g = SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW + h * H, g); // to 20 h
     assert.equal(SN.fromToday(g.resorts[dest.id], NOW).before.mm[0], 88);
+    // today's bar is the whole day: at 8 h the eight hours since midnight are behind the forecast
+    const gone = SN.goneToday(f.resorts[dest.id]);
+    assert.equal(gone.mm[0], 88);
+    assert.deepEqual(gone.parts[0], [88, 0, 0]);
+    assert.equal(gone.mm[0] + f.resorts[dest.id].days[0].snow[0], 24 * 11);
+    // nothing to add from a file written yesterday (the forecast holds today whole), or without a file before
+    assert.equal(SN.goneToday(SN.fromToday(g.resorts[dest.id], NOW)), null);
+    assert.equal(SN.goneToday(SN.buildSnow(answer(() => 1), DESTINATIONS, {}, NOW).resorts[dest.id]), null);
     // yesterday's file read today: its last evening is carried over
     const stale = SN.fromToday(old.resorts[dest.id], NOW);
     assert.equal(stale.before.mm[0], 88);

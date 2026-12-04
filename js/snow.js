@@ -130,7 +130,7 @@ const weightedMean = (pairs) => {
 // The forecast of one resort from its models' series ({ id: series }).
 //   days[d]   { day: 'YYYY-MM-DD' (Pacific), snow: [top, mid, base] mm, lo, hi: the same from the lowest and
 //               highest model, rain and swe: [top, mid, base] mm of water that falls as rain and as snow, n: models that cover
-//               the day }. Today counts from the current hour.
+//               the day }. Today counts from the current hour; what fell earlier in the day is goneToday().
 //   models    { id: [[top, mid, base] | null per day] }: null where the model does not cover the whole day
 //             and, from the hours of the day: parts [level][before the lifts, lift hours, after] mm of snow
 //             (PARTS), tHi and tLo [level] °C, gust (the day's highest, km/h), wind and cloud (mean over
@@ -277,6 +277,28 @@ export function carryBefore(prev, r) {
   const sum = (kd) => snow.map((row) => r1(row.reduce((s, v, k) => s + (kind[k] === kd ? v : 0), 0)));
   const [mm, eve] = [sum('mm'), sum('eve')];
   return { past: { t0: from, snow }, before: { day: r.days[0].day, mm, eve } };
+}
+
+// The snow of today that is already behind the forecast, so that today's bar can show the whole day and not
+// only the hours left (late in the evening that is next to nothing, however much fell): the hours of the
+// first day in `past`, each as the last forecast made before it had it.
+//   { mm: [top, mid, base], parts: [level][before the lifts, lift hours, after] } in mm; null when there is
+// nothing: no `past` (the first file, or the page's own answer without a file), a file read the day after
+// it was written (fromToday: the forecast then holds today whole), or a dry day so far.
+export function goneToday(r) {
+  const p = r?.past;
+  const day = r?.days?.[0]?.day;
+  if (!p?.snow || !day || !r.hourly) return null;
+  const parts = r.levels.map(() => [0, 0, 0]);
+  for (let k = 0; k < (p.snow[0]?.length || 0); k++) {
+    const ms = p.t0 + k * H;
+    if (ms >= r.hourly.t0 || dayKey(ms) !== day) continue;
+    const h = hourOf(ms);
+    const pi = h < PARTS[0] ? 0 : h < PARTS[1] ? 1 : 2;
+    parts.forEach((row, li) => { row[pi] += p.snow[li]?.[k] || 0; });
+  }
+  const mm = parts.map((row) => r1(row[0] + row[1] + row[2]));
+  return mm.some((v) => v > 0) ? { mm, parts: parts.map((row) => row.map(r1)) } : null;
 }
 
 // `last` is the file this one replaces, for carryBefore.

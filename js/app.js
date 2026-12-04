@@ -920,24 +920,26 @@ function seasonHtml(d) {
 // the powder score and, inside the first week, hour by hour. A file from before the parts were kept
 // (`y.parts` missing) shows nothing.
 const stars = (n) => `<span class="pstars" aria-label="${n}/5">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
-function snowDayPanel(r, k, li, view, pw, d) {
+// `gone` (today only): what fell before the forecast's first hour, added to the parts and the day's total.
+function snowDayPanel(r, k, li, view, pw, d, gone) {
   const y = r.days[k];
   if (!y?.parts || y.snow[li] == null) return '';
+  const g = gone?.mm[li] ?? 0;
   const lv = r.levels[li];
   const fPct = (p) => (p < 0.05 ? '<5%' : p > 0.95 ? '>95%' : `${Math.round(p * 20) * 5}%`);
   const big = S.lu === 'imp' ? `${Math.round(SN.SNOW_BIG / 25.4)}″` : `${Math.round(SN.SNOW_BIG / 10)} cm`;
   const one = S.lu === 'imp' ? '1″' : '2.5 cm';
-  const e = SN.ensDay(view, k, [SN.SNOW_DAY, SN.SNOW_BIG]);
-  const lo = e ? Math.min(e.lo, y.snow[li]) : y.lo[li];
-  const hi = e ? Math.max(e.hi, y.snow[li]) : y.hi[li];
+  const e = SN.ensDay(view, k, [SN.SNOW_DAY - g, SN.SNOW_BIG - g]);
+  const lo = (e ? Math.min(e.lo, y.snow[li]) : y.lo[li]) + g;
+  const hi = (e ? Math.max(e.hi, y.snow[li]) : y.hi[li]) + g;
   const pow = !(pw?.stars >= 3) ? '' : `<p class="spow">${stars(pw.stars)} <b>${t('pow.s' + pw.stars)}</b><span>${t('pow.fresh', { v: fSnow(pw.fresh) })}${pw.why.map((w) => ` · ${t('pow.' + w)}`).join('')}</span></p>`;
-  const parts = `<div class="ssum sparts">${y.parts[li].map((v, p) => `<div class="${p === 1 ? 'lift' : ''}"><small>${t('sdPart' + p)}</small><b>${fSnow(v)}</b><em>${t('sdHours' + p)}</em></div>`).join('')}</div>`;
+  const parts = `<div class="ssum sparts">${y.parts[li].map((v, p) => `<div class="${p === 1 ? 'lift' : ''}"><small>${t('sdPart' + p)}</small><b>${fSnow(v + (gone?.parts[li][p] ?? 0))}</b><em>${t('sdHours' + p)}</em></div>`).join('')}</div>`;
   const ratio = y.swe?.[li] >= 1 && y.snow[li] >= SN.SNOW_DAY ? Math.round(y.snow[li] / y.swe[li]) : null;
   // wind-hold risk, rain and clothing come from the NWS forecast for the top, which reaches seven days
   const ski = L.skiDays(S.data, d, S.ix).find((x) => x.day === y.day && x.n >= 3);
   const mtn = L.daily(S.data, S.ix, d.resort.summitPoint, 8, 16).find((m) => m.day === y.day && m.n >= 3);
   const facts = [
-    [t('sdTotal'), `${fSnow(y.snow[li])}${lo != null && hi - lo >= 5 ? ` <small>${fSnowN(lo)}–${fSnow(hi)}</small>` : ''}`],
+    [t('sdTotal'), `${fSnow(y.snow[li] + g)}${lo != null && hi - lo >= 5 ? ` <small>${fSnowN(lo)}–${fSnow(hi)}</small>` : ''}${g ? ` <small>${t('snowGone', { a: fSnow(g), b: fSnow(y.snow[li]) })}</small>` : ''}`],
     e && [t('sdChance'), `≥${one} ${fPct(e.p[0])} <small>≥${big} ${fPct(e.p[1])}</small>`],
     y.tHi?.[li] != null && [t('hiLo'), `${fT0(y.tHi[li])} / ${fT0(y.tLo[li])}`],
     y.gust != null && [t('sdGust'), `${fWind(y.gust)}${y.wind != null ? ` <small>${t('sdWind', { v: fWind(y.wind) })}</small>` : ''}`],
@@ -1034,33 +1036,38 @@ function snowCards(d) {
   story = `<p class="sstory">${story}</p>`;
   const chips = `<div class="chips">${r.levels.map((l, k) => `<button data-act="snowLevel" data-v="${k}" class="${k === li ? 'on' : ''}">${t('lv.' + l.id)} ${fElev(l.elevM)}</button>`).join('')}</div>`;
   // this resort: one bar a day, with the lowest and highest model as a thin line
-  const top = Math.max(25, ...r.days.map((y) => (y.snow[li] || 0) * 1.5));
+  // Today's bar is the whole day: what has already fallen (SN.goneToday, hatched) under what is still to come.
+  // The totals and the sentence above stay what is still ahead.
+  const gone = SN.goneToday(r);
+  const g0 = gone?.mm[li] ?? 0;
+  const top = Math.max(25, ...r.days.map((y, k) => ((y.snow[li] || 0) + (k ? 0 : g0)) * 1.5));
   const pct = (v) => Math.min(100, Math.round((v / top) * 100));
   const narrow = dtf('narrow', { weekday: 'narrow' });
   const dom = dtf('dom', { day: 'numeric' });
   const sel = r.days.findIndex((y) => y.day === S.snowDay); // -1: no day open
   const pw = r.days.map((_, k) => SN.powder(r, k, li));
   const bars = `<div class="sbars">${r.days.map((y, k) => {
-    const v = y.snow[li];
+    const g = k === 0 && y.snow[li] != null ? g0 : 0;
+    const v = y.snow[li] == null ? null : y.snow[li] + g;
     const ms = dayMs(y.day);
     const wd = snowWd.format(ms);
-    const kind = SN.dayKind(y, li);
-    const e = v == null ? null : SN.ensDay(view, k, [SN.SNOW_DAY]);
-    const [lo, hi] = v == null ? [] : span(v, e, y.lo[li], y.hi[li]);
+    const kind = SN.dayKind(g ? { ...y, snow: y.snow.map((x, i) => (i === li ? v : x)) } : y, li);
+    const e = v == null ? null : SN.ensDay(view, k, [SN.SNOW_DAY - g]); // the chance of the whole day reaching it
+    const [lo, hi] = v == null ? [] : span(y.snow[li], e, y.lo[li], y.hi[li]).map((x) => x + g);
     const chance = e && e.p[0] >= 0.1 ? Math.round(e.p[0] * 20) * 5 : 0;
-    return `<div role="button" tabindex="0" data-act="snowDay" data-v="${y.day}" aria-pressed="${k === sel}" class="sb ${k === sel ? 'sel' : ''} ${k === 0 ? 'now' : ''} ${k === 5 || k === 10 ? 'cut' : ''} ${wd === 'Sat' || wd === 'Sun' ? 'we' : ''}" title="${fDayFull(y.day)}: ${v == null ? '–' : `${fSnow(v)} (${fSnow(lo)}–${fSnow(hi)})`}${kind === 'mix' || kind === 'rain' ? ` · ${t('snowK.' + kind)}` : ''}${e ? ` · ≥${one} ${fPct(e.p[0])}` : ''}">
+    return `<div role="button" tabindex="0" data-act="snowDay" data-v="${y.day}" aria-pressed="${k === sel}" class="sb ${k === sel ? 'sel' : ''} ${k === 0 ? 'now' : ''} ${k === 5 || k === 10 ? 'cut' : ''} ${wd === 'Sat' || wd === 'Sun' ? 'we' : ''}" title="${fDayFull(y.day)}: ${v == null ? '–' : `${fSnow(v)} (${fSnow(lo)}–${fSnow(hi)})`}${g ? ` · ${t('snowGone', { a: fSnow(g), b: fSnow(y.snow[li]) })}` : ''}${kind === 'mix' || kind === 'rain' ? ` · ${t('snowK.' + kind)}` : ''}${e ? ` · ≥${one} ${fPct(e.p[0])}` : ''}">
       ${pw.some(Boolean) ? `<span class="sq">${pw[k]?.stars >= 3 ? `${pw[k].stars}★` : ''}</span>` : ''}<span class="sv ${kind || ''}">${v == null ? '' : v >= 2.5 ? fSnowN(v) : kind === 'rain' ? '🌧' : ''}</span>
-      <div class="sbar">${v == null ? '' : `<i class="${kind || ''}" style="height:${pct(v)}%;opacity:${snowOpacity(k)}"></i>${(e || y.n > 1) && hi - lo >= 5 ? `<u style="bottom:${pct(lo)}%;height:${Math.max(0, pct(hi) - pct(lo))}%"></u>` : ''}`}</div>
+      <div class="sbar">${v == null ? '' : `<i class="${kind || ''}" style="height:${pct(v)}%;opacity:${snowOpacity(k)}">${g ? `<b style="height:${Math.round((g / v) * 100)}%"></b>` : ''}</i>${(e || y.n > 1) && hi - lo >= 5 ? `<u style="bottom:${pct(lo)}%;height:${Math.max(0, pct(hi) - pct(lo))}%"></u>` : ''}`}</div>
       <span class="sd">${(k === 0 && t('snowToday')) || narrow.format(ms)}</span><span class="sdd">${dom.format(ms).replace(/\D/g, '')}</span>${view ? `<span class="sp">${chance || ''}</span>` : ''}</div>`;
   }).join('')}</div>
-  <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span>${pw.some(Boolean) ? `<span class="tap">${t('snowTap')}</span>` : ''}</div>`;
+  <div class="legend skey"><span><i class="snow"></i>${t('snowK.snow', { v: big })}</span><span><i class="big"></i>${t('snowK.big', { v: big })}</span><span><i class="mix"></i>${t('snowK.mix')}</span>${pw.some(Boolean) ? `<span class="tap">${t('snowTap')}</span>` : ''}${g0 ? `<span><i class="gone"></i>${t('snowK.gone')}</span>` : ''}</div>`;
   const used = SN.SNOW_MODELS.filter((m) => r.models[m.id]).map((m) => m.name).join(', ');
   const stale = Date.now() - SNOW.data.at > SNOW_STALE_MS;
   const note = `<details class="snote"><summary>${t('snowHow')}</summary><p class="note">${t('snowNote', { unit: S.lu === 'imp' ? t('snowIn') : t('snowCm') })}${t(view ? 'snowNoteEns' : 'snowNoteModels', { n: view?.n, v: one })}${t('snowNoteEnd')}${pw.some(Boolean) ? t('powNote') : ''}</p></details>`;
   // Which models and where they come from goes in the page footer, with the other sources.
   $('#snowsrc').textContent = t('snowSrc', { models: used, when: fWhen(SNOW.data.at) });
   const tag = stale ? `<span class="tag bad">${t('srcStaleTag', { v: fAgo(SNOW.data.at) })}</span>` : '';
-  return [card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + note + official, tag), sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel], d)];
+  return [card('snow', `${esc(nm(d.name))} · ${t('snowTitle')}`, chips + story + sums + bars + note + official, tag), sel < 0 ? '' : snowDayPanel(r, sel, li, view, pw[sel], d, sel === 0 ? gone : null)];
 }
 function viewResort() {
   const d = dest();
