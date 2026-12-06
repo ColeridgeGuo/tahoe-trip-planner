@@ -135,7 +135,7 @@ flowchart LR
 <details>
 <summary><b>How the verdict is reached</b></summary>
 
-- The verdict also counts snow that has already fallen: enough new snow in the 12, 24 or 72 hours before you cross, while it is still freezing, is a caution even when nothing is falling any more (`TH.pack` in `js/logic.js`). The fetch script keeps the last 72 hours of snowfall (`snowPast`) for this.
+- The verdict also counts snow that has already fallen: enough new snow in the 6, 24 or 72 hours before you cross (48 as well on CA-88, which is cleared later), while it is still freezing, is a caution even when nothing is falling any more (`TH.pack` in `js/logic.js`, `route.pack` in `js/config.js`). The fetch script keeps the last 72 hours of snowfall (`snowPast`) for this.
 - Forecast snow is judged for the vehicle set in Settings: heavy snow, or snow lying on the road, is treated as R2 chain control, so a car that needs chains and has none gets a no-go instead of a caution; light snow only adds a reminder to bring chains.
 - Only CHP collisions on the mountain section (east of `route.mountainLonMin`, Placerville) change the verdict. Valley incidents are listed, and their delay is already in the TomTom drive time.
 - Chain control that cannot be read is never shown as "no chain control": a checkpoint whose status is not an R level or a closure (traffic being held, for instance), or a feed that answers without any checkpoint for the route, gives "cannot confirm" and a caution.

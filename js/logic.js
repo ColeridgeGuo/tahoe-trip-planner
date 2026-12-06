@@ -20,12 +20,18 @@ export const TH = {
   gustRoad: 80, // km/h on the pass
   gustLiftMod: 55, // km/h on the summit: upper lifts may go on hold
   gustLiftHigh: 80, // km/h: gondola and upper mountain likely on hold
-  // Snow already on the road when you cross: this much new snow (mm) within this many hours before, either
+  // Snow already on the road when you cross: this much new snow (mm) within this many hours before, any
   // rule, while it is packTemp (°C) or colder as you cross. Chain control is then probably still up.
   // The 72-hour rule is for a big storm: after the one of 18-20 Nov 2026 (about 660 mm at the pass in three
   // days) US-50 stayed at R2 for 37 hours after the snow stopped, and came off in the first hour the pass
-  // was above freezing (data/history.json). The two shorter rules had let go a day early. One storm so far.
-  pack: [{ hours: 12, mm: 50 }, { hours: 24, mm: 100 }, { hours: 72, mm: 300 }],
+  // was above freezing (data/history.json).
+  // The 24-hour rule was 100 mm until the storm of 3-4 Dec 2026: 61 mm forecast at Echo Summit, and US-50
+  // stayed at R2 for ten hours after the snow stopped, until the pass was back above 1 °C. With 100 mm the
+  // page let go of 9 of those hours; with 50 it keeps them, at the price of two hours too many there and four
+  // on I-80, which is ploughed sooner (120 mm at Donner Summit, off 14 hours after the snow at -3 °C).
+  // The 6-hour rule is for the start of a storm: I-80 went to R2 on 1 Dec after six hours at 3.8 mm/h.
+  // A road that stays under control longer adds its own rule (`route.pack` in js/config.js).
+  pack: [{ hours: 6, mm: 20 }, { hours: 24, mm: 50 }, { hours: 72, mm: 300 }],
   packTemp: 1,
   staleMin: 120,
   liveHorizonH: 6, // live road status only decides trips starting this soon
@@ -238,7 +244,7 @@ export function forecastFactors(data, dest, departMs, direction, hours = dest.ro
     const i = idx(data, s.ms);
     const temp = at(w, 'temp', i);
     if (temp == null || temp > TH.packTemp) continue;
-    for (const rule of TH.pack) {
+    for (const rule of r.pack ? [...TH.pack, ...r.pack] : TH.pack) {
       let mm = 0;
       for (let j = i - rule.hours; j < i; j++) mm += at(w, 'snow', j) ?? 0;
       // Of the rules met, report the one furthest over its limit.

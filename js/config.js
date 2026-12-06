@@ -124,6 +124,10 @@ export const DESTINATIONS = [
         { id: 'summit', name: { zh: 'Kirkwood 山顶', en: 'Kirkwood summit' }, lat: 38.662, lon: -120.062, role: 'resort' },
       ],
       mountainPoints: ['hams', 'spur', 'town'],
+      // Snow lying on the road, on top of TH.pack (js/logic.js). CA-88 is cleared later than US-50 and I-80:
+      // after the storm of 3-4 Dec 2026 (about 150 mm at Kirkwood) it stayed at R2 for 31 hours after the snow
+      // stopped, through an afternoon at 1 °C, and came off the next morning at 2-4 °C. One storm so far.
+      pack: [{ hours: 48, mm: 50 }],
       // Both on the two-lane mountain stretch of CA-88 (Caltrans chain-control checkpoints).
       drivePins: ['hams', 'spur'],
       townPoint: 'town',
