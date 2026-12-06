@@ -272,8 +272,8 @@ describe('weather on the mountain section', () => {
       const r = ev(storm(10, 6, -5));
       assert.equal(factor(r, 'snow').msg, 'snowPack');
       assert.equal(factor(r, 'snow').level, 'caution');
-      assert.equal(factor(r, 'snow').v.pack.mm, 60);
-      assert.equal(factor(r, 'snow').v.pack.hours, 12);
+      assert.equal(factor(r, 'snow').v.pack.mm, 50); // five of the six hours fall inside the 6-hour rule
+      assert.equal(factor(r, 'snow').v.pack.hours, 6);
       assert.equal(factor(r, 'snow').v.pack.stop.point.id, 'pass');
     });
     test('thresholds: the amount, the temperature, and how long ago', () => {
@@ -284,8 +284,8 @@ describe('weather on the mountain section', () => {
       assert.equal(msg(later(short.mm / 5, 5, L.TH.packTemp)), 'snowPack');
       assert.equal(msg(later(short.mm / 5 - 1, 5, L.TH.packTemp)), 'snowNone'); // too little
       assert.equal(msg(later(20, 5, L.TH.packTemp + 1)), 'snowNone'); // thawing as you cross
-      assert.equal(msg(later(15, 5, -5, short.hours + 1)), 'snowNone'); // a short storm that ended long enough ago
-      // A long storm tapering off: too little in the last 12 hours, but a lot within the day.
+      assert.equal(msg(later(long.mm / 5 - 1, 5, -5, short.hours + 1)), 'snowNone'); // a short storm that ended long enough ago
+      // A long storm tapering off: too little in the last few hours, but enough within the day.
       const taper = later(long.mm / 10, 10, -5, short.hours - 2);
       assert.equal(msg(taper), 'snowPack');
       assert.equal(factor(ev(taper, { departMs: LATER }), 'snow').v.pack.hours, long.hours);
@@ -302,6 +302,26 @@ describe('weather on the mountain section', () => {
       assert.equal(snow(big(-3)).v.pack.hours, deep.hours);
       assert.equal(snow(big(L.TH.packTemp + 1)).msg, 'snowNone'); // thawed
       assert.equal(snow(big(-3, deep.mm / 8 - 1)).msg, 'snowNone'); // an ordinary storm that long ago
+    });
+    test('a road that is cleared later keeps its own, longer rule', () => {
+      // 3-5 Dec 2026: CA-88 stayed at R2 for 31 hours after about 150 mm; US-50 came off after ten.
+      const kirkwood = DESTS.find((d) => d.id === 'kirkwood');
+      const extra = kirkwood.route.pack[0];
+      assert.ok(extra.hours > L.TH.pack[1].hours && extra.hours <= 72);
+      const snowFor = (d, hoursAgo) => {
+        const data = makeData({}, d.route);
+        const depart = T0 + 60 * H;
+        for (const id of d.route.mountainPoints) {
+          const i = hourIdx(depart + d.route.points.find((p) => p.id === id).offsetH * H);
+          data.weather[id].temp.fill(-5);
+          for (let h = i - hoursAgo - 10; h < i - hoursAgo; h++) data.weather[id].snow[h] = extra.mm / 10 + 1;
+        }
+        return L.forecastFactors(data, d, depart, 'out', d.route.driveHours, depart).factors.find((f) => f.key === 'snow');
+      };
+      assert.equal(snowFor(kirkwood, 30).msg, 'snowPack');
+      assert.equal(snowFor(kirkwood, 30).v.pack.hours, extra.hours);
+      assert.equal(snowFor(kirkwood, extra.hours + 1).msg, 'snowNone');
+      assert.equal(snowFor(dest, 30).msg, 'snowNone'); // US-50 has let go by then
     });
     test('while it is still snowing the falling snow is what is reported', () => {
       const data = storm(10, 6, -5);
