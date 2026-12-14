@@ -35,8 +35,8 @@ async function get(url, { json = true, tries = 3, accept } = {}) {
 //                            carriedWeather() in ./lib.mjs); it also carries the last day's snowfall, the
 //                            TomTom forecasts that are not due yet and today's request count;
 //   data/history.json        the hourly record of real chain control (addHistory in ./lib.mjs).
-// Null only when there is none yet (404) or it cannot be parsed. If the site cannot be reached after several
-// tries, this throws and the run stops before deploying: going on without the file would forget the snow
+// Null only when there is none yet (404). If the site cannot be reached, or answers with something that is
+// not JSON, after several tries, this throws and the run stops before deploying: going on without the file would forget the snow
 // that has just fallen, refetch every TomTom forecast (about 200 requests) and replace the whole history
 // with one row. The next run, 15 minutes later, tries again; the site keeps its current data meanwhile.
 async function published(name) {
@@ -49,9 +49,10 @@ async function published(name) {
         if (r.status === 404) return null;
         if (r.ok) {
           const text = await r.text();
-          try { return JSON.parse(text); } catch { console.error(`[${name}] published file is not valid JSON, starting without it`); return null; }
-        }
-        last = `HTTP ${r.status}`;
+          // A body that is not JSON is the site misbehaving (seen on 2026-12-14, when it wiped the history
+          // files), not a missing file: try again, and stop the run rather than start without it.
+          try { return JSON.parse(text); } catch { last = `not valid JSON (${text.length} bytes)`; }
+        } else last = `HTTP ${r.status}`;
       } catch (e) { last = String(e.message); }
       await new Promise((s) => setTimeout(s, 3000 * (i + 1)));
     }
