@@ -1,7 +1,7 @@
 // Change alerts: when a push notification is sent for the departure being watched (scripts/notify.mjs).
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { planState, decide, summariesDue, watchdogNote, quotaNote, watched, planUrl } from '../scripts/notify.mjs';
+import { planState, decide, summariesDue, watchdogNote, publishNote, quotaNote, watched, planUrl } from '../scripts/notify.mjs';
 import { quotaState } from '../js/logic.js';
 import { parseShare } from '../js/share.js';
 import { dest, H, MIN, NOW, AWD, makeData, fail, chainRow, closure, liveDrive } from './helpers.mjs';
@@ -215,6 +215,12 @@ describe('the scheduled refresh stopped', () => {
   test('a long outage is given in hours; both languages fill every placeholder', () => {
     assert.ok(watchdogNote(undefined, 600, 'zh', NOW).body.includes('10 小时'));
     for (const lang of ['zh', 'en']) assert.ok(!/undefined|\{\w+\}/.test(watchdogNote(undefined, 600, lang, NOW).body));
+  });
+  test('refreshes run but the site is not showing their data: says so, and does not point at the cron-job', () => {
+    const m = publishNote(51, 'zh');
+    assert.ok(m.body.includes('51') && m.body.includes('GitHub Pages') && !m.body.includes('cron-job'));
+    assert.notEqual(m.title, watchdogNote(undefined, 51, 'zh', NOW).title);
+    for (const lang of ['zh', 'en']) assert.ok(!/undefined|\{\w+\}/.test(publishNote(600, lang).title + publishNote(600, lang).body));
   });
 });
 

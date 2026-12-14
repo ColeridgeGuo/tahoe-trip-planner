@@ -9,6 +9,10 @@ on:
         description: Set only by the watchdog workflow - minutes since the published data was last refreshed
         required: false
         default: ''
+      stale_why:
+        description: Set only by the watchdog workflow - empty when no refresh has run lately, "publish" or "publish-told" when refreshes run but the site does not show their data
+        required: false
+        default: ''
   # No `schedule:` here on purpose. The 15-minute refresh is triggered from outside by a cron-job that calls
   # workflow_dispatch; GitHub's own scheduler was late and would now only duplicate those runs.
 
@@ -47,6 +51,7 @@ jobs:
           ALERT_GIST_ID: ${{ secrets.ALERT_GIST_ID }}
           # Set when the watchdog started this run because the scheduled refresh had stopped.
           WATCHDOG_AGE_MIN: ${{ inputs.stale_min }}
+          WATCHDOG_WHY: ${{ inputs.stale_why }}
           GITHUB_TOKEN: ${{ github.token }}
       - name: Assemble site
         run: |
@@ -63,13 +68,31 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v5
         continue-on-error: true
+      # A deployment can report success while the site goes on serving the previous data (13-14 Dec 2026, for
+      # up to 96 minutes with every run green). Look at what is actually being served; if it is not the data
+      # just fetched, say so in the log and deploy once more below.
+      - id: served
+        name: Check that the new data is being served
+        if: steps.deploy.outcome == 'success'
+        continue-on-error: true
+        run: |
+          want=$(grep -o '"generatedAt":[0-9]*' _site/data/heavenly.json | head -1 | cut -d: -f2)
+          site="https://$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]').github.io/${GITHUB_REPOSITORY#*/}"
+          for i in 1 2 3 4 5 6; do
+            got=$(curl -fsS --max-time 20 -r 0-200 "$site/data/heavenly.json" | grep -o '"generatedAt":[0-9]*' | head -1 | cut -d: -f2 || true)
+            if [ -n "$got" ] && [ "$got" -ge "$want" ]; then echo "Served data is the data just fetched."; exit 0; fi
+            sleep 10
+          done
+          if [ -z "$got" ]; then echo "Could not read the published data; not deploying again."; exit 0; fi
+          echo "::warning::Deployment reported success but the site still serves data $(( (want - got) / 60000 )) min older than this run's."
+          echo "stale=1" >> "$GITHUB_OUTPUT"
       # Now and then the deploy step cannot see the artifact uploaded a second before it ("No artifacts named
       # github-pages were found", run 269 on 20 Nov 2026). The data was fetched and any alerts were sent, but
       # nothing was published: the TomTom requests went uncounted and the alerts were sent again by the next
       # run. Waiting a little and deploying once more gets it published.
       - name: Wait before deploying again
-        if: steps.deploy.outcome == 'failure'
+        if: steps.deploy.outcome == 'failure' || steps.served.outputs.stale == '1'
         run: sleep 20
       - id: redeploy
-        if: steps.deploy.outcome == 'failure'
+        if: steps.deploy.outcome == 'failure' || steps.served.outputs.stale == '1'
         uses: actions/deploy-pages@v5

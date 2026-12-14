@@ -141,7 +141,15 @@ export function decide(told, cur, plan, dest, lang, nowMs = Date.now()) {
 export function watchdogNote(wd, ageMin, lang, nowMs = Date.now()) {
   if (wd?.at && nowMs - wd.at < WD_QUIET_MS) return null;
   const t = makeT(lang);
-  return { title: t('al.wdTitle'), body: t('al.wdBody', { v: ageMin >= 120 ? `${Math.round(ageMin / 60)} ${t('hr')}` : `${Math.round(ageMin)} ${t('min')}` }) };
+  return { title: t('al.wdTitle'), body: t('al.wdBody', { v: ageAsText(ageMin, t) }) };
+}
+const ageAsText = (ageMin, t) => (ageMin >= 120 ? `${Math.round(ageMin / 60)} ${t('hr')}` : `${Math.round(ageMin)} ${t('min')}`);
+
+// Refreshes run on time but the site does not show their data: GitHub Pages reported the deployments as
+// done without serving them. Nothing for the owner to fix, and the message must not send them to the cron-job.
+export function publishNote(ageMin, lang) {
+  const t = makeT(lang);
+  return { title: t('al.pubTitle'), body: t('al.pubBody', { v: ageAsText(ageMin, t) }) };
 }
 
 // The month's free TomTom requests are nearly used up (80%), or used up. Said once per level in a month;
@@ -269,7 +277,17 @@ async function main() {
   const site = owner ? `https://${owner.toLowerCase()}.github.io/${repo}/` : 'http://localhost:8000/';
   // Started by the watchdog because the scheduled refresh stopped: say so, once a day at most. An ordinary
   // scheduled run (workflow_dispatch without that flag) means the schedule is back, and clears the record.
-  if (process.env.WATCHDOG_AGE_MIN) {
+  const why = process.env.WATCHDOG_WHY || '';
+  if (process.env.WATCHDOG_AGE_MIN && why.startsWith('publish')) {
+    // Refreshes are running but GitHub Pages is not showing their data. The watchdog decides from the run
+    // history whether this was already said in the last day ("publish-told"): the state file here cannot
+    // record it while publishing is what fails. Not the schedule's fault, so its record is left alone.
+    if (state._wd) next._wd = state._wd;
+    const note = why === 'publish' ? publishNote(+process.env.WATCHDOG_AGE_MIN, lang) : null;
+    if (note && process.env.ALERT_DRY) console.log(`--- ${note.title}\n${note.body}\n---`);
+    if (note && !process.env.ALERT_DRY && subs.length) await send({ ...note, tag: 'refresh-stopped' });
+    console.log(`alerts: watchdog run, refreshes are running but the site showed data ${process.env.WATCHDOG_AGE_MIN} min old${note ? '' : ', already reported in the last day'}`);
+  } else if (process.env.WATCHDOG_AGE_MIN) {
     const note = watchdogNote(state._wd, +process.env.WATCHDOG_AGE_MIN, lang, now);
     next._wd = state._wd;
     if (note && process.env.ALERT_DRY) console.log(`--- ${note.title}\n${note.body}\n---`);
