@@ -3,7 +3,7 @@
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { DESTINATIONS } from '../js/config.js';
 import { CC_URL, normalizeChain, incidentDir } from '../js/normalize.js';
-import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, messageSigns, pastField, SNOW_EVERY_MS, ENS_EVERY_MS, addSnowHistory } from './lib.mjs';
+import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, messageSigns, pastField, SNOW_EVERY_MS, ENS_EVERY_MS, addSnowHistory, withOldRows, HISTORY_MAX, SNOW_HISTORY_MAX } from './lib.mjs';
 import { chainFor, chainOn, roadsOf, isDetour, historyFile, dayKey } from '../js/logic.js';
 import { omUrl, buildSnow, ensUrl, buildEns } from '../js/snow.js';
 import { seasonUrl, seasonStations } from '../js/season.js';
@@ -367,7 +367,9 @@ async function drive(dest, prevFile) {
 
 // ---------- main ----------
 await mkdir(new URL('../data/', import.meta.url), { recursive: true });
-let history = await published('history');
+// The copies kept from before the published records were lost (see withOldRows in ./lib.mjs).
+const restore = async (name) => { try { return JSON.parse(await readFile(new URL(`./restore/${name}.json`, import.meta.url), 'utf8')); } catch { return null; } };
+let history = withOldRows(await published('history'), await restore('history'), 't', HISTORY_MAX);
 const files = {}; // each destination's new data file, for the snowfall forecast below
 for (const dest of DESTINATIONS) {
   const status = {};
@@ -482,7 +484,7 @@ for (const dest of DESTINATIONS) {
     snow = { ...snow, ...(ens ? { ens } : {}) };
   }
   if (snow) await writeFile(new URL('../data/snow.json', import.meta.url), JSON.stringify(snow));
-  const hist = await published('snow-history');
+  const hist = withOldRows(await published('snow-history'), await restore('snow-history'), 'day', SNOW_HISTORY_MAX);
   const top = (r) => Object.fromEntries(Object.entries(r.models).map(([id, days]) => [id, days.map((x) => (x ? x[0] : null))]));
   const next = fetched
     ? addSnowHistory(hist, {

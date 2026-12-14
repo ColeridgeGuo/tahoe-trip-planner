@@ -4,7 +4,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { DESTINATIONS } from '../js/config.js';
 import * as SN from '../js/snow.js';
-import { addSnowHistory, SNOW_HISTORY_MAX } from '../scripts/lib.mjs';
+import { addSnowHistory, SNOW_HISTORY_MAX, withOldRows } from '../scripts/lib.mjs';
 import { dayKey } from '../js/logic.js';
 
 const H = 36e5;
@@ -411,4 +411,16 @@ describe('the powder score', () => {
     assert.equal(score([{ snow: [100], swe: [10], rain: [0] }]), null);
     assert.equal(SN.powder({ days: [] }, -1, 0), null);
   });
+});
+
+test('rows of an older copy are put back once, and the record in use wins', () => {
+  const now = { v: 1, points: ['a'], rows: [{ t: 3, e: 1 }, { t: 4, e: 0 }] };
+  const old = { rows: [{ t: 1, e: 2 }, { t: 3, e: 0 }] };
+  const got = withOldRows(now, old, 't', 10);
+  assert.deepEqual(got.rows, [{ t: 1, e: 2 }, { t: 3, e: 1 }, { t: 4, e: 0 }]);
+  assert.deepEqual(got.points, ['a']);
+  assert.equal(withOldRows(got, old, 't', 10), got);
+  assert.equal(withOldRows(now, null, 't', 10), now);
+  assert.deepEqual(withOldRows(null, { rows: [{ day: '2026-11-30' }, { day: '2026-11-29' }] }, 'day', 10).rows.map((r) => r.day), ['2026-11-29', '2026-11-30']);
+  assert.equal(withOldRows(now, old, 't', 2).rows.length, 2);
 });

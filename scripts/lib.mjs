@@ -83,6 +83,18 @@ export function addHistory(hist, row, points) {
   return { v: 1, points, rows: [...rows.filter((r) => r.t !== row.t), merged].sort((a, b) => a.t - b.t).slice(-HISTORY_MAX) };
 }
 
+// Rows of an older copy of a record put back into the one in use: those whose `key` (t for the chain record,
+// day for the snow forecasts) the record does not hold, in order of that key. The record's own rows always
+// win, so doing it again changes nothing. For the copies in scripts/restore/, kept from before the published
+// records were lost on 2026-12-14.
+export function withOldRows(hist, old, key, max) {
+  const rows = Array.isArray(hist?.rows) ? hist.rows : [];
+  const have = new Set(rows.map((r) => r[key]));
+  const add = (Array.isArray(old?.rows) ? old.rows : []).filter((r) => r?.[key] != null && !have.has(r[key]));
+  if (!add.length) return hist;
+  return { ...(hist || {}), rows: [...add, ...rows].sort((x, y) => (x[key] < y[key] ? -1 : x[key] > y[key] ? 1 : 0)).slice(-max) };
+}
+
 // ---------- measured snow (SNOTEL) ----------
 // NRCS SNOTEL stations report snow depth, snow water equivalent and air temperature every hour, in inches
 // and °F, stamped in Pacific Standard Time all year. From the answer of the AWDB data service for one or
