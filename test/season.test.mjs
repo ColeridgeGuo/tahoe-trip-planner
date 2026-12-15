@@ -1,7 +1,7 @@
 // The season record at the SNOTEL stations (js/season.js).
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { seasonStart, seasonUrl, seasonStations, seasonStats } from '../js/season.js';
+import { seasonStart, seasonUrl, seasonStations, seasonStats } from '../site/js/season.js';
 
 const NOW = Date.parse('2026-12-02T09:00:00-08:00');
 const ID = '1067:CA:SNTL';

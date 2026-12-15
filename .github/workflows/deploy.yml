@@ -53,10 +53,6 @@ jobs:
           WATCHDOG_AGE_MIN: ${{ inputs.stale_min }}
           WATCHDOG_WHY: ${{ inputs.stale_why }}
           GITHUB_TOKEN: ${{ github.token }}
-      - name: Assemble site
-        run: |
-          mkdir _site
-          cp -r index.html sw.js manifest.webmanifest icon.svg icon-*.png css js data _site/
       # Only reads the Pages settings, which nothing below uses. When GitHub's API dropped that one call (run on
       # 30 Nov 2026, "other side closed") the whole run failed after the data was fetched: nothing was published
       # and the TomTom requests went uncounted. A failure here is not a reason to stop.
@@ -64,7 +60,8 @@ jobs:
         continue-on-error: true
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: _site
+          # Everything the site serves lives in site/; the fetch step above wrote its data into site/data/.
+          path: site
       - id: deploy
         uses: actions/deploy-pages@v5
         continue-on-error: true
@@ -76,7 +73,7 @@ jobs:
         if: steps.deploy.outcome == 'success'
         continue-on-error: true
         run: |
-          want=$(grep -o '"generatedAt":[0-9]*' _site/data/heavenly.json | head -1 | cut -d: -f2)
+          want=$(grep -o '"generatedAt":[0-9]*' site/data/heavenly.json | head -1 | cut -d: -f2)
           site="https://$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]').github.io/${GITHUB_REPOSITORY#*/}"
           for i in 1 2 3 4 5 6; do
             got=$(curl -fsS --max-time 20 -r 0-200 "$site/data/heavenly.json" | grep -o '"generatedAt":[0-9]*' | head -1 | cut -d: -f2 || true)

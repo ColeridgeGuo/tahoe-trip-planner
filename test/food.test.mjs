@@ -1,9 +1,9 @@
 // Food along the way: arrival times and opening hours (js/logic.js). Run: node --test
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import * as L from '../js/logic.js';
-import { FOOD } from '../js/food.js';
-import { DESTINATIONS } from '../js/config.js';
+import * as L from '../site/js/logic.js';
+import { FOOD } from '../site/js/food.js';
+import { DESTINATIONS } from '../site/js/config.js';
 import { dest, route, H, MIN, T0, NOW, makeData, stopIdx, timed } from './helpers.mjs';
 
 // T0 is Tue 13 Jan 2026, 00:00 Pacific.

@@ -1,6 +1,6 @@
 // Shared fixtures: a quiet, fully-fetched data file in the shape scripts/fetch.mjs writes, to be bent per test.
-import { DESTINATIONS, DEFAULT_VEHICLE } from '../js/config.js';
-import { roadsOf } from '../js/logic.js';
+import { DESTINATIONS, DEFAULT_VEHICLE } from '../site/js/config.js';
+import { roadsOf } from '../site/js/logic.js';
 
 export const dest = DESTINATIONS[0];
 export const route = dest.route;

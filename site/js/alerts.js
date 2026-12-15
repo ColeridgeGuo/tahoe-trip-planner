@@ -125,6 +125,6 @@ export const alerts = {
   // A notification shown by this device itself, to check that permission and the notification style work.
   async test(title, body) {
     if ((await Notification.requestPermission()) !== 'granted') { onChange(); throw new Error('denied'); }
-    await (await navigator.serviceWorker.ready).showNotification(title, { body, icon: 'icon-192.png', tag: 'tahoe-test' });
+    await (await navigator.serviceWorker.ready).showNotification(title, { body, icon: 'icons/icon-192.png', tag: 'tahoe-test' });
   },
 };

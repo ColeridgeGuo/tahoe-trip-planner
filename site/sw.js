@@ -1,9 +1,9 @@
 // Offline support. Everything the page needs is kept in one cache and refreshed on every successful
 // request, so the copy on the device is always the last one that loaded. The network is always tried
 // first; the cached copy is only used when the network fails or takes too long (weak mountain signal).
-const CACHE = 'tahoe-v2';
+const CACHE = 'tahoe-v3';
 const SHELL = [
-  './', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'css/style.css',
+  './', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'css/style.css',
   'js/app.js', 'js/alerts.js', 'js/config.js', 'js/food.js', 'js/i18n.js', 'js/logic.js', 'js/normalize.js', 'js/season.js', 'js/share.js', 'js/snow.js', 'js/snowmap.js', 'js/sync.js',
   'js/routes/heavenly.js', 'js/routes/kirkwood.js', 'js/routes/northstar.js', 'js/vendor/leaflet.css', 'js/vendor/leaflet.js',
 ];
@@ -87,7 +87,7 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch { d = { body: e.data?.text() || '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Tahoe Trip Planner', {
-    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag, renotify: !!d.tag, data: { url: d.url || './' },
+    body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag, renotify: !!d.tag, data: { url: d.url || './' },
   }));
 });
 // Tapping an alert opens the view it is about (its url carries the resort, direction and departure, as a

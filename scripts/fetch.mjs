@@ -1,13 +1,13 @@
 // Pulls official feeds (Caltrans, CHP, NWS) and writes one slim JSON per destination.
 // Node 22+, no dependencies. Run: node scripts/fetch.mjs
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
-import { DESTINATIONS } from '../js/config.js';
-import { CC_URL, normalizeChain, incidentDir } from '../js/normalize.js';
+import { DESTINATIONS } from '../site/js/config.js';
+import { CC_URL, normalizeChain, incidentDir } from '../site/js/normalize.js';
 import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, messageSigns, pastField, SNOW_EVERY_MS, ENS_EVERY_MS, addSnowHistory, withOldRows, HISTORY_MAX, SNOW_HISTORY_MAX } from './lib.mjs';
-import { chainFor, chainOn, roadsOf, isDetour, historyFile, dayKey } from '../js/logic.js';
-import { omUrl, buildSnow, ensUrl, buildEns } from '../js/snow.js';
-import { seasonUrl, seasonStations } from '../js/season.js';
-import { gridUrl, gridFile } from '../js/snowmap.js';
+import { chainFor, chainOn, roadsOf, isDetour, historyFile, dayKey } from '../site/js/logic.js';
+import { omUrl, buildSnow, ensUrl, buildEns } from '../site/js/snow.js';
+import { seasonUrl, seasonStations } from '../site/js/season.js';
+import { gridUrl, gridFile } from '../site/js/snowmap.js';
 
 const UA = 'tahoe-trip-planner (personal trip dashboard, github pages)';
 const pad = (d) => String(d).padStart(2, '0');
@@ -31,10 +31,10 @@ async function get(url, { json = true, tries = 3, accept } = {}) {
 }
 
 // What the previous run published (or a local run left behind), read back at the start of every run:
-//   data/<destination>.json  a source that fails this time keeps its last good data from here (source() and
+//   site/data/<destination>.json  a source that fails this time keeps its last good data from here (source() and
 //                            carriedWeather() in ./lib.mjs); it also carries the last day's snowfall, the
 //                            TomTom forecasts that are not due yet and today's request count;
-//   data/history.json        the hourly record of real chain control (addHistory in ./lib.mjs).
+//   site/data/history.json        the hourly record of real chain control (addHistory in ./lib.mjs).
 // Null only when there is none yet (404). If the site cannot be reached, or answers with something that is
 // not JSON, after several tries, this throws and the run stops before deploying: going on without the file would forget the snow
 // that has just fallen, refetch every TomTom forecast (about 200 requests) and replace the whole history
@@ -59,7 +59,7 @@ async function published(name) {
     throw new Error(`[${name}] could not read the published file (${last}); not deploying, so it is not overwritten`);
   }
   try {
-    return JSON.parse(await readFile(new URL(`../data/${name}.json`, import.meta.url), 'utf8'));
+    return JSON.parse(await readFile(new URL(`../site/data/${name}.json`, import.meta.url), 'utf8'));
   } catch { return null; }
 }
 // ---------- Caltrans ----------
@@ -366,7 +366,7 @@ async function drive(dest, prevFile) {
 }
 
 // ---------- main ----------
-await mkdir(new URL('../data/', import.meta.url), { recursive: true });
+await mkdir(new URL('../site/data/', import.meta.url), { recursive: true });
 // The copies kept from before the published records were lost (see withOldRows in ./lib.mjs).
 const restore = async (name) => { try { return JSON.parse(await readFile(new URL(`./restore/${name}.json`, import.meta.url), 'utf8')); } catch { return null; } };
 let history = withOldRows(await published('history'), await restore('history'), 't', HISTORY_MAX);
@@ -429,7 +429,7 @@ for (const dest of DESTINATIONS) {
     const real = (x) => !isDetour(x, dest.route);
     const live = dr && status.drive.ok && dr.at >= t0 ? { d: [real(dr.out) ? dr.out.sec : null, real(dr.back) ? dr.back.sec : null], m: [real(dr.out) ? mtnMin(dr.out, true) : null, real(dr.back) ? mtnMin(dr.back, false) : null] } : {};
     history = addHistory(history, { t: t0, e: lv(dest.route.outboundDir), w: lv(dest.route.returnDir), s: now0('snow'), c: now0('temp'), ...live, ...(obs && status.snotel.ok ? { sd: obs.stations.map((x) => x.depth) } : {}) }, mtn);
-    await writeFile(new URL('../data/history.json', import.meta.url), JSON.stringify(history));
+    await writeFile(new URL('../site/data/history.json', import.meta.url), JSON.stringify(history));
   }
   // The other destinations keep only the chain level of each hour, on every road of the trip (I-80 and CA-267
   // for Northstar).
@@ -437,9 +437,9 @@ for (const dest of DESTINATIONS) {
     const name = historyFile(dest, DESTINATIONS[0]);
     const lv = (direction) => { const m = status.chain.ok ? chainOn(out, dest.route, direction).max : -1; return m < 0 ? null : m; };
     const hist = addHistory(await published(name), { t: t0, e: lv('out'), w: lv('back') }, []);
-    await writeFile(new URL(`../data/${name}.json`, import.meta.url), JSON.stringify(hist));
+    await writeFile(new URL(`../site/data/${name}.json`, import.meta.url), JSON.stringify(hist));
   }
-  await writeFile(new URL(`../data/${dest.id}.json`, import.meta.url), JSON.stringify(out));
+  await writeFile(new URL(`../site/data/${dest.id}.json`, import.meta.url), JSON.stringify(out));
   files[dest.id] = out;
   console.log(dest.id, Object.entries(status).map(([k, v]) => `${k}:${v.ok ? 'ok' : 'FAIL'}`).join(' '),
     `chain=${ch.length} cams=${cm.length} closures=${cl.length} incidents=${inc.length} alerts=${al.length} weather=${Object.keys(weather).length}`,
@@ -448,13 +448,13 @@ for (const dest of DESTINATIONS) {
 }
 
 // ---------- snowfall, 15 days, several models ----------
-// data/snow.json: every resort's snowfall for the next 15 days (js/snow.js says how it is worked out). One
+// site/data/snow.json: every resort's snowfall for the next 15 days (js/snow.js says how it is worked out). One
 // request to Open-Meteo for all resorts and models (it counts as about 6 of the 10,000 a day the free
 // service allows), once an hour: the models themselves are renewed every 1 to 6 hours. The limit is counted
 // per address and GitHub's runners share theirs, so a refusal (HTTP 429) is to be expected now and then:
 // the last file is then published again, marked with the error, and the page fetches the forecast itself
 // once that file is a few hours old.
-// data/snow-history.json: once a day, what each model said for the 15 days ahead and what the SNOTEL
+// site/data/snow-history.json: once a day, what each model said for the 15 days ahead and what the SNOTEL
 // stations measured, kept to set the terrain factors and the snow ratio once a few storms have passed.
 {
   const prev = await published('snow');
@@ -483,7 +483,7 @@ for (const dest of DESTINATIONS) {
     }
     snow = { ...snow, ...(ens ? { ens } : {}) };
   }
-  if (snow) await writeFile(new URL('../data/snow.json', import.meta.url), JSON.stringify(snow));
+  if (snow) await writeFile(new URL('../site/data/snow.json', import.meta.url), JSON.stringify(snow));
   const hist = withOldRows(await published('snow-history'), await restore('snow-history'), 'day', SNOW_HISTORY_MAX);
   const top = (r) => Object.fromEntries(Object.entries(r.models).map(([id, days]) => [id, days.map((x) => (x ? x[0] : null))]));
   const next = fetched
@@ -494,11 +494,11 @@ for (const dest of DESTINATIONS) {
       o: Object.fromEntries(DESTINATIONS.map((d) => [d.id, (files[d.id].snotel?.stations || []).map((x) => [x.depth, x.water24])])),
     })
     : hist;
-  if (next) await writeFile(new URL('../data/snow-history.json', import.meta.url), JSON.stringify(next));
+  if (next) await writeFile(new URL('../site/data/snow-history.json', import.meta.url), JSON.stringify(next));
   console.log('snow', snow ? `${snow.status?.ok ? 'ok' : 'FAIL'} (${Math.round((Date.now() - snow.at) / 6e4)} min old)` : 'none', `ensemble=${snow?.ens ? `${Math.round((Date.now() - snow.ens.at) / 6e4)} min old` : 'none'}`, `history=${next?.rows.length ?? 0}`);
 }
 
-// data/season.json: every station's snow depth and water equivalent day by day since 1 October, with the
+// site/data/season.json: every station's snow depth and water equivalent day by day since 1 October, with the
 // median of past years (js/season.js). The daily values change once a day; the file is renewed when it is
 // SEASON_EVERY_MS old. A failure publishes the last file again.
 {
@@ -515,11 +515,11 @@ for (const dest of DESTINATIONS) {
       console.error(`[season] ${e.message}`);
     }
   }
-  if (season) await writeFile(new URL('../data/season.json', import.meta.url), JSON.stringify(season));
+  if (season) await writeFile(new URL('../site/data/season.json', import.meta.url), JSON.stringify(season));
   console.log('season', season ? `${Object.keys(season.stations).length} stations (${Math.round((Date.now() - season.at) / 36e5)} h old)` : 'none');
 }
 
-// data/snowmap.json: forecast snowfall day by day on a grid of points around the lake, for the snow map of
+// site/data/snowmap.json: forecast snowfall day by day on a grid of points around the lake, for the snow map of
 // the resort tab (js/snowmap.js). One request every third hour; a failure publishes the last file again,
 // and the page leaves the layer out once the file no longer covers the days it shows.
 {
@@ -533,6 +533,6 @@ for (const dest of DESTINATIONS) {
       console.error(`[snow map] ${e.message}`);
     }
   }
-  if (grid) await writeFile(new URL('../data/snowmap.json', import.meta.url), JSON.stringify(grid));
+  if (grid) await writeFile(new URL('../site/data/snowmap.json', import.meta.url), JSON.stringify(grid));
   console.log('snow map', grid ? `${grid.rows * grid.cols} points (${Math.round((Date.now() - grid.at) / 36e5)} h old)` : 'none');
 }

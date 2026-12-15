@@ -1,8 +1,8 @@
 // The trip verdict and everything it rests on (js/logic.js). Run: node --test
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import * as L from '../js/logic.js';
-import { DESTINATIONS as DESTS } from '../js/config.js';
+import * as L from '../site/js/logic.js';
+import { DESTINATIONS as DESTS } from '../site/js/config.js';
 import { dest, route, H, MIN, T0, NOW, AWD, timed, stopIdx, hourIdx, makeData, fail, factor, chainRow, chains, closure, incident, liveDrive } from './helpers.mjs';
 
 const ev = (data, over = {}) => L.evaluate(data, dest, { departMs: NOW, direction: 'out', vehicle: AWD, nowMs: NOW, ...over });

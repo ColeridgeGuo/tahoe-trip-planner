@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { account, gist, ALERT_FILE } = await import('../js/sync.js');
+const { account, gist, ALERT_FILE } = await import('../site/js/sync.js');
 
 // A stand-in for the GitHub API holding `gists`; records what was asked of it.
 function github(gists, status = 200) {
