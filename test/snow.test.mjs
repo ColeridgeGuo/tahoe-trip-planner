@@ -2,10 +2,10 @@
 // blended, and the history kept for checking it later.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { DESTINATIONS } from '../js/config.js';
-import * as SN from '../js/snow.js';
+import { DESTINATIONS } from '../site/js/config.js';
+import * as SN from '../site/js/snow.js';
 import { addSnowHistory, SNOW_HISTORY_MAX, withOldRows } from '../scripts/lib.mjs';
-import { dayKey } from '../js/logic.js';
+import { dayKey } from '../site/js/logic.js';
 
 const H = 36e5;
 const NOW = Date.parse('2026-12-01T08:00:00-08:00'); // 8 in the morning, Pacific

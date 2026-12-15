@@ -5,10 +5,10 @@
 import { writeFile, readFile } from 'node:fs/promises';
 import { createECDH, createCipheriv, createPrivateKey, createHash, hkdfSync, randomBytes, sign } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { DESTINATIONS, DEFAULT_VEHICLE } from '../js/config.js';
-import { evaluate, chainOn, LV, hourOf, quotaState, index, dayKey, departureStrip, lastClear } from '../js/logic.js';
-import { makeT } from '../js/i18n.js';
-import { shareQuery } from '../js/share.js';
+import { DESTINATIONS, DEFAULT_VEHICLE } from '../site/js/config.js';
+import { evaluate, chainOn, LV, hourOf, quotaState, index, dayKey, departureStrip, lastClear } from '../site/js/logic.js';
+import { makeT } from '../site/js/i18n.js';
+import { shareQuery } from '../site/js/share.js';
 
 const FILE = 'tahoe-trip-alerts.json';
 const TZ = 'America/Los_Angeles';
@@ -219,7 +219,7 @@ async function readPlan() {
   for (const f of tries) { try { return await f(); } catch (e) { err = e; } }
   throw err;
 }
-const stateUrl = new URL('../data/alerts.json', import.meta.url);
+const stateUrl = new URL('../site/data/alerts.json', import.meta.url);
 // What was last sent, published with the site by the previous run. It holds no trip details: only a hash per
 // watched departure with the verdict and chain level last notified.
 async function lastState() {
@@ -296,7 +296,7 @@ async function main() {
   } else if (state._wd && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') next._wd = state._wd;
   // TomTom allowance: goes to every registered device whether or not a departure is being watched.
   if (state._tt) next._tt = state._tt;
-  const tt = await readFile(new URL(`../data/${DESTINATIONS[0].id}.json`, import.meta.url), 'utf8').then((s) => JSON.parse(s).tomtom, () => null);
+  const tt = await readFile(new URL(`../site/data/${DESTINATIONS[0].id}.json`, import.meta.url), 'utf8').then((s) => JSON.parse(s).tomtom, () => null);
   const qn = quotaNote(state._tt, tt, lang);
   if (qn && process.env.ALERT_DRY) console.log(`--- ${qn.title}\n${qn.body}\n---`);
   if (qn && (process.env.ALERT_DRY || (subs.length && (await send({ title: qn.title, body: qn.body, tag: 'tomtom-quota' }))))) next._tt = qn.told;
@@ -305,7 +305,7 @@ async function main() {
     const dest = DESTINATIONS.find((d) => d.id === plan.dest) || DESTINATIONS[0];
     const key = createHash('sha256').update(`${cfg.vapid?.publicKey}|${dest.id}|${plan.direction}|${plan.departMs}`).digest('hex').slice(0, 16);
     if (state[key]) next[key] = state[key];
-    const data = JSON.parse(await readFile(new URL(`../data/${dest.id}.json`, import.meta.url), 'utf8'));
+    const data = JSON.parse(await readFile(new URL(`../site/data/${dest.id}.json`, import.meta.url), 'utf8'));
     const cur = planState(data, dest, plan, { ...DEFAULT_VEHICLE, ...cfg.vehicle }, now);
     if (cur.partial) console.log(`alerts: ${dest.id} ${plan.direction}: ${cur.partial.join(', ')} failed on this run, holding the verdict at what was last sent`);
     const msg = decide(state[key], cur, plan, dest, lang, now);

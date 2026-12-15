@@ -1,7 +1,7 @@
 // Reading the Caltrans chain-control feed and the direction of CHP incidents (js/normalize.js).
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { chainLevel, normalizeChain, incidentDir } from '../js/normalize.js';
+import { chainLevel, normalizeChain, incidentDir } from '../site/js/normalize.js';
 
 describe('chain-control level', () => {
   test('R levels, however Caltrans writes them', () => {

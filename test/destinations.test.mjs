@@ -3,10 +3,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DESTINATIONS } from '../js/config.js';
-import * as L from '../js/logic.js';
-import { makeT } from '../js/i18n.js';
-import { incidentDir } from '../js/normalize.js';
+import { DESTINATIONS } from '../site/js/config.js';
+import * as L from '../site/js/logic.js';
+import { makeT } from '../site/js/i18n.js';
+import { incidentDir } from '../site/js/normalize.js';
 import { incidentRoad } from '../scripts/lib.mjs';
 import { planState, decide } from '../scripts/notify.mjs';
 import { makeData, quietChain, factor, closure, incident, liveDrive, AWD, NOW, T0, H, MIN } from './helpers.mjs';
@@ -99,12 +99,12 @@ describe('destinations', () => {
         for (const o of [d.name, r.climb, d.resort.windLifts]) assert.ok(o.zh && o.en);
       });
       test('has a map line from San Mateo to the destination, saved for offline use', async () => {
-        const line = (await import(`../js/routes/${d.id}.js`)).default;
+        const line = (await import(`../site/js/routes/${d.id}.js`)).default;
         const near = (a, p) => Math.hypot(a[0] - p.lat, (a[1] - p.lon) * 0.78) < 0.02;
         assert.ok(line.length > 100);
         assert.ok(near(line[0], r.points[0]));
         assert.ok(near(line.at(-1), pt(r.townPoint)));
-        assert.ok(readFileSync(new URL('../sw.js', import.meta.url), 'utf8').includes(`'js/routes/${d.id}.js'`));
+        assert.ok(readFileSync(new URL('../site/sw.js', import.meta.url), 'utf8').includes(`'js/routes/${d.id}.js'`));
       });
       test('quiet roads and weather: go, both ways', () => {
         const data = makeData({}, r);

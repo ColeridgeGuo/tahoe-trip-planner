@@ -1,7 +1,7 @@
 // The snow map's forecast grid and layer addresses (js/snowmap.js).
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { GRID, gridUrl, gridFile, gridSum, gridAt, gridPixels, gridBounds, snowSteps, snowStep, SNOW_RGB, depthTileUrl, radarTiles } from '../js/snowmap.js';
+import { GRID, gridUrl, gridFile, gridSum, gridAt, gridPixels, gridBounds, snowSteps, snowStep, SNOW_RGB, depthTileUrl, radarTiles } from '../site/js/snowmap.js';
 
 const G = { lat0: 38, lon0: -121, step: 0.5, rows: 2, cols: 3 };
 const NOW = Date.parse('2026-12-02T09:00:00-08:00');

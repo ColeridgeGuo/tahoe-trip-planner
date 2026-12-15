@@ -1,8 +1,8 @@
 // Share links: what goes into the address, what is read back, and what happens to a departure that has gone by.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shareQuery, parseShare, sharedDepart } from '../js/share.js';
-import { index } from '../js/logic.js';
+import { shareQuery, parseShare, sharedDepart } from '../site/js/share.js';
+import { index } from '../site/js/logic.js';
 import { makeData, T0, H, NOW } from './helpers.mjs';
 
 const IDS = ['heavenly', 'kirkwood', 'northstar'];

@@ -6,15 +6,15 @@
 // every other request (map tiles, cameras, Caltrans) is refused.
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
-import { DESTINATIONS } from '../../js/config.js';
+import { DESTINATIONS } from '../../site/js/config.js';
 import { makeData, chainRow } from '../helpers.mjs';
-import { SNOW_MODELS, buildSnow, buildEns } from '../../js/snow.js';
-import { seasonStart } from '../../js/season.js';
-import { GRID, gridFile } from '../../js/snowmap.js';
+import { SNOW_MODELS, buildSnow, buildEns } from '../../site/js/snow.js';
+import { seasonStart } from '../../site/js/season.js';
+import { GRID, gridFile } from '../../site/js/snowmap.js';
 const dayKeyNow = () => new Date(Date.now() - 8 * 36e5).toISOString().slice(0, 10);
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const ROOT = new URL('../../', import.meta.url);
+const ROOT = new URL('../../site/', import.meta.url);
 const SITE = 'https://tahoe.test/';
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
 const H = 36e5;

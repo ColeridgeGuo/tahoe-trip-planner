@@ -2,8 +2,8 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { planState, decide, summariesDue, watchdogNote, publishNote, quotaNote, watched, planUrl } from '../scripts/notify.mjs';
-import { quotaState } from '../js/logic.js';
-import { parseShare } from '../js/share.js';
+import { quotaState } from '../site/js/logic.js';
+import { parseShare } from '../site/js/share.js';
 import { dest, H, MIN, NOW, AWD, makeData, fail, chainRow, closure, liveDrive } from './helpers.mjs';
 
 const plan = (over = {}) => ({ dest: dest.id, direction: 'out', departMs: NOW + 3 * H, setAt: NOW - 10 * MIN, ...over });

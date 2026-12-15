@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icon-512.png" width="96" alt="">
+<img src="site/icons/icon-512.png" width="96" alt="">
 
 # Tahoe Trip Planner
 
@@ -76,9 +76,9 @@ The trip starts in San Mateo. The page is in English and Chinese, in °F or °C,
 | Part | What it uses |
 | --- | --- |
 | Page | Plain HTML, CSS and native JavaScript modules. No framework, no bundler, no build step |
-| Map | [Leaflet](https://leafletjs.com/), vendored in `js/vendor`, with OpenStreetMap tiles |
+| Map | [Leaflet](https://leafletjs.com/), vendored in `site/js/vendor`, with OpenStreetMap tiles |
 | Live cameras | [hls.js](https://github.com/video-dev/hls.js) (iPhones play the streams natively) |
-| Offline and install | Web app manifest and a Service Worker (`sw.js`) |
+| Offline and install | Web app manifest and a Service Worker (`site/sw.js`) |
 | Notifications | Web Push, sent from the workflow by `scripts/notify.mjs` |
 | Data | Node 22 scripts with no dependencies, run in GitHub Actions |
 | Hosting | GitHub Pages |
@@ -115,7 +115,7 @@ flowchart LR
   caltrans["Caltrans, live"] -->|chain control on every load| app
 ```
 
-- `scripts/fetch.mjs` pulls every source and writes `data/<destination>.json`. Nothing is committed back to the repository.
+- `scripts/fetch.mjs` pulls every source and writes `site/data/<destination>.json`. Nothing is committed back to the repository.
 - `.github/workflows/deploy.yml` runs that script, sends change alerts, and publishes the site to GitHub Pages.
 - The workflow has no schedule of its own. An external cron-job triggers it every 15 minutes through `workflow_dispatch`, because GitHub's built-in scheduler runs late and unevenly. The script decides on each run which TomTom requests are due.
 - `.github/workflows/watchdog.yml` is the safety net, see [Watchdog](#watchdog).
@@ -124,7 +124,7 @@ flowchart LR
 <details>
 <summary><b>Drive times and the TomTom allowance</b></summary>
 
-- Only Heavenly (`driveTimes: 'tomtom'` in `js/config.js`) gets drive times from TomTom; it uses the whole free allowance. Kirkwood and Northstar (`driveTimes: 'maps'`) send no TomTom requests: the page uses the route's usual drive time for them and links to Google Maps for the live one (`mapsUrl` in `js/logic.js`, a plain Maps URL, no key and no charge; it cannot carry a departure time, so a later departure is set inside Google Maps). The best-departure hints, drive-time bars and drive-time alerts therefore exist for Heavenly only.
+- Only Heavenly (`driveTimes: 'tomtom'` in `site/js/config.js`) gets drive times from TomTom; it uses the whole free allowance. Kirkwood and Northstar (`driveTimes: 'maps'`) send no TomTom requests: the page uses the route's usual drive time for them and links to Google Maps for the live one (`mapsUrl` in `site/js/logic.js`, a plain Maps URL, no key and no charge; it cannot carry a departure time, so a later departure is set inside Google Maps). The best-departure hints, drive-time bars and drive-time alerts therefore exist for Heavenly only.
 - Drive times come from TomTom (`TOMTOM_KEY` secret): live every 30 minutes, hourly for the next 24 h (the next 3 hours refreshed hourly, the rest every 12 h), and every 2 h out to 8 days (refreshed once a day). That is about 506 requests a day, or 15,700 of the 20,000 free Routing API requests a month.
 - Each drive time also says when the drive reaches every point along the route (Sacramento, Placerville, Kyburz, Echo Summit), read off the route TomTom returned, so the weather shown for a point is the weather at the moment you are there. This costs no extra requests. A point the chosen route does not pass (TomTom sometimes goes via Stockton instead of Sacramento) is placed between its neighbours.
 - TomTom's drive time for a later departure is its usual traffic for that hour and knows nothing about snow. When the forecast has snow falling or lying as you cross, the page adds an estimated range for the pass (`TH.snowDelay`: 10-30 min, measured in the storm of 18-20 Nov 2026; it does not cover traffic being held, which the page mentions in words) next to the drive time and the arrival time. The TomTom figure itself, the pass-through times and the verdict are not changed by it. Leaving now with chain control already up, the live time is left as it is.
@@ -135,14 +135,14 @@ flowchart LR
 <details>
 <summary><b>How the verdict is reached</b></summary>
 
-- The verdict also counts snow that has already fallen: enough new snow in the 6, 24 or 72 hours before you cross (48 as well on CA-88, which is cleared later), while it is still freezing, is a caution even when nothing is falling any more (`TH.pack` in `js/logic.js`, `route.pack` in `js/config.js`). The fetch script keeps the last 72 hours of snowfall (`snowPast`) for this.
+- The verdict also counts snow that has already fallen: enough new snow in the 6, 24 or 72 hours before you cross (48 as well on CA-88, which is cleared later), while it is still freezing, is a caution even when nothing is falling any more (`TH.pack` in `site/js/logic.js`, `route.pack` in `site/js/config.js`). The fetch script keeps the last 72 hours of snowfall (`snowPast`) for this.
 - Forecast snow is judged for the vehicle set in Settings: heavy snow, or snow lying on the road, is treated as R2 chain control, so a car that needs chains and has none gets a no-go instead of a caution; light snow only adds a reminder to bring chains.
 - Only CHP collisions on the mountain section (east of `route.mountainLonMin`, Placerville) change the verdict. Valley incidents are listed, and their delay is already in the TomTom drive time.
 - Chain control that cannot be read is never shown as "no chain control": a checkpoint whose status is not an R level or a closure (traffic being held, for instance), or a feed that answers without any checkpoint for the route, gives "cannot confirm" and a caution.
-- Only NWS alerts about the road change the verdict (winter storm, blizzard, ice, snow squall, high wind, fog, flooding; `alertLevel` in `js/logic.js`). Others, such as Lake Wind Advisory or Freeze Warning, are listed without changing it. That includes Avalanche Warning and Watch: they are for the backcountry, and a slide path that threatens the highway shows up as a Caltrans closure.
+- Only NWS alerts about the road change the verdict (winter storm, blizzard, ice, snow squall, high wind, fog, flooding; `alertLevel` in `site/js/logic.js`). Others, such as Lake Wind Advisory or Freeze Warning, are listed without changing it. That includes Avalanche Warning and Watch: they are for the backcountry, and a slide path that threatens the highway shows up as a Caltrans closure.
 - A lane closure counts when it is in force as the drive reaches that stretch (within 30 minutes either way), not at any time during the drive.
-- Alternate routes are judged on every road they use (`alternates[].legs` in `js/config.js`): I-80 with CA-89 past Emerald Bay, CA-88 with CA-89 over Luther Pass.
-- For the drive home, a change alert states the latest departure of the day that the forecast still calls clear, when leaving later is worse (`lastClear` in `js/logic.js`), and sends a notification when it appears, goes, or moves two hours or more.
+- Alternate routes are judged on every road they use (`alternates[].legs` in `site/js/config.js`): I-80 with CA-89 past Emerald Bay, CA-88 with CA-89 over Luther Pass.
+- For the drive home, a change alert states the latest departure of the day that the forecast still calls clear, when leaving later is worse (`lastClear` in `site/js/logic.js`), and sends a notification when it appears, goes, or moves two hours or more.
 - The page additionally reads chain control straight from Caltrans on every load, so that part is always live. If those direct requests stop working while the page stays open, the reading from the scheduled refresh takes over as soon as it is the newer one.
 
 </details>
@@ -150,9 +150,9 @@ flowchart LR
 <details>
 <summary><b>Measured snow and history</b></summary>
 
-- The resort tab opens with snowfall for the next 15 days at the resort picked at the top of the page, at its top, middle and base. Several models are read through Open-Meteo once an hour, plus the NWS forecast; the snow is worked out here from each model's water, temperature and freezing level (Open-Meteo's own snowfall is a fixed 7:1), and a day's figure is the weighted median of the models, with the lowest and highest shown as a range (`js/snow.js`). The ratio and snow-level figures are starting values, not yet checked against measured snow; `data/snow-history.json` keeps one row a day for that. If the scheduled fetch is refused (Open-Meteo counts its daily limit per address, and GitHub's are shared), the page asks Open-Meteo itself once the file is 4 hours old. Bars are coloured: blue for ordinary snow, orange for 6 inches (15 cm) or more in the day, purple for rain mixed with snow (`dayKind` in `js/snow.js`). Every third hour the ECMWF ensemble (51 members) is read as well and published under `ens` in `data/snow.json`: the thin line on a bar and the range of each stretch of days are the middle 80% of the members, with the chance of more than 1 inch in a day and 6 inches in a stretch; only a member's water is used, turned into snow at the blend's ratio for that day and scaled as a whole to the blend's water (`ensView`). One sentence at the top of the card names the largest snow of the next 10 days (`snowStory`). When the page fetches the forecast itself there is no ensemble, and ranges fall back to the lowest and highest model. There is no weather tab: the Resort tab holds everything about the mountain, the Verdict tab the weather of your trip and the Roads tab the weather on the road now, so no figure is shown twice. Tapping a bar opens that day in a card of its own right under the chart (a second tap closes it), with the wind-hold risk and what to wear from the NWS forecast for the top where it reaches (7 days): the snow before the lifts open, while they run (8 to 16 h) and after they close, the range and chances, high and low, peak gust, snow level, snow ratio and cloud, and inside the first week hour by hour (temperature, wind chill, snow, snow level, gusts). Each day also gets a powder score of 1 to 5 stars (`powder` in `js/snow.js`): the new snow from the evening before until the lifts close, half a star more for dry snow, less for wet snow, strong gusts and rain. Wind, gusts and cloud come with the same Open-Meteo request, so this costs no extra calls.
-- The resort tab shows measured snow next to the forecast: depth, its change over 24 hours and the temperature, from the NRCS SNOTEL stations listed under `resort.snotel` in `js/config.js` (one free request per destination an hour, no key). The depth is also kept in `data/history.json` (`sd`). Under it, in the same card, is "Recent days and the season": `data/season.json` holds each station's depth, water equivalent and the median of past years for every day since 1 October (`js/season.js`, one request for all stations, renewed every 6 hours). A day's value is the reading at the midnight that ends it; "new" is how much the depth rose over the day before, and a day it dropped counts as 0.
-- The resort tab has a snow map of the Tahoe area with the three resorts marked and one layer at a time: forecast snowfall added up over 3 or 7 days, the radar now, and the snow on the ground. The snowfall layer is drawn by the page from `data/snowmap.json`, which the fetch script writes every third hour from one Open-Meteo request (NBM daily snowfall at 210 points, a tenth of a degree apart, `js/snowmap.js`); the radar (MRMS reflectivity through the Iowa Environmental Mesonet) and the snow depth (NOAA NOHRSC) are pictures the browser loads straight from those services. Around Tahoe the mountains block the radar beam, so no echo does not mean no snow.
+- The resort tab opens with snowfall for the next 15 days at the resort picked at the top of the page, at its top, middle and base. Several models are read through Open-Meteo once an hour, plus the NWS forecast; the snow is worked out here from each model's water, temperature and freezing level (Open-Meteo's own snowfall is a fixed 7:1), and a day's figure is the weighted median of the models, with the lowest and highest shown as a range (`site/js/snow.js`). The ratio and snow-level figures are starting values, not yet checked against measured snow; `data/snow-history.json` keeps one row a day for that. If the scheduled fetch is refused (Open-Meteo counts its daily limit per address, and GitHub's are shared), the page asks Open-Meteo itself once the file is 4 hours old. Bars are coloured: blue for ordinary snow, orange for 6 inches (15 cm) or more in the day, purple for rain mixed with snow (`dayKind` in `site/js/snow.js`). Every third hour the ECMWF ensemble (51 members) is read as well and published under `ens` in `data/snow.json`: the thin line on a bar and the range of each stretch of days are the middle 80% of the members, with the chance of more than 1 inch in a day and 6 inches in a stretch; only a member's water is used, turned into snow at the blend's ratio for that day and scaled as a whole to the blend's water (`ensView`). One sentence at the top of the card names the largest snow of the next 10 days (`snowStory`). When the page fetches the forecast itself there is no ensemble, and ranges fall back to the lowest and highest model. There is no weather tab: the Resort tab holds everything about the mountain, the Verdict tab the weather of your trip and the Roads tab the weather on the road now, so no figure is shown twice. Tapping a bar opens that day in a card of its own right under the chart (a second tap closes it), with the wind-hold risk and what to wear from the NWS forecast for the top where it reaches (7 days): the snow before the lifts open, while they run (8 to 16 h) and after they close, the range and chances, high and low, peak gust, snow level, snow ratio and cloud, and inside the first week hour by hour (temperature, wind chill, snow, snow level, gusts). Each day also gets a powder score of 1 to 5 stars (`powder` in `site/js/snow.js`): the new snow from the evening before until the lifts close, half a star more for dry snow, less for wet snow, strong gusts and rain. Wind, gusts and cloud come with the same Open-Meteo request, so this costs no extra calls.
+- The resort tab shows measured snow next to the forecast: depth, its change over 24 hours and the temperature, from the NRCS SNOTEL stations listed under `resort.snotel` in `site/js/config.js` (one free request per destination an hour, no key). The depth is also kept in `data/history.json` (`sd`). Under it, in the same card, is "Recent days and the season": `data/season.json` holds each station's depth, water equivalent and the median of past years for every day since 1 October (`site/js/season.js`, one request for all stations, renewed every 6 hours). A day's value is the reading at the midnight that ends it; "new" is how much the depth rose over the day before, and a day it dropped counts as 0.
+- The resort tab has a snow map of the Tahoe area with the three resorts marked and one layer at a time: forecast snowfall added up over 3 or 7 days, the radar now, and the snow on the ground. The snowfall layer is drawn by the page from `data/snowmap.json`, which the fetch script writes every third hour from one Open-Meteo request (NBM daily snowfall at 210 points, a tenth of a degree apart, `site/js/snowmap.js`); the radar (MRMS reflectivity through the Iowa Environmental Mesonet) and the snow depth (NOAA NOHRSC) are pictures the browser loads straight from those services. Around Tahoe the mountains block the radar beam, so no echo does not mean no snow.
 - `data/history.json` records, hour by hour, the real chain-control level each way next to the snowfall and temperature forecast for that hour (the whole ski season; the page reads only the last three days of chain levels, from `data/past-<resort>.json`). It is there to check the snow thresholds against real storms. Each row also keeps the live drive time each way and the minutes spent on the mountain section (`d`, `m`), to replace the estimated snow delay with measured figures.
 
 </details>
@@ -170,7 +170,7 @@ flowchart LR
 <summary><b>Change alerts and share links</b></summary>
 
 - Change alerts: pick a departure time on the Verdict tab and turn on the alert. The page saves that departure and the device's Web Push subscription in a private GitHub Gist of yours (Settings → paste a token with only the `gist` scope, once per device); after every refresh `scripts/notify.mjs` re-evaluates it and pushes a notification when the verdict or the chain-control level changed, or the drive time moved 30 minutes or more from the one last reported, plus a summary at 8 pm the evening before and two hours before leaving. What was last sent is published as `data/alerts.json` (a hash, two levels and a drive time, no trip details).
-- Share links: the Share button in the corner of the verdict card makes a link carrying the destination, the direction and the picked departure (`?resort=kirkwood&dir=back&date=2026-11-22&time=7:00`, see `js/share.js`). Opening it shows that view once, without changing the reader's saved destination, and the parameters are then removed from the address. A departure that has gone by opens as "leave now". Phones use the system share sheet, computers copy the link. It is all in the page: no request is added anywhere.
+- Share links: the Share button in the corner of the verdict card makes a link carrying the destination, the direction and the picked departure (`?resort=kirkwood&dir=back&date=2026-11-22&time=7:00`, see `site/js/share.js`). Opening it shows that view once, without changing the reader's saved destination, and the parameters are then removed from the address. A departure that has gone by opens as "leave now". Phones use the system share sheet, computers copy the link. It is all in the page: no request is added anywhere.
 
 </details>
 
@@ -199,8 +199,8 @@ Keys and tokens live only in repository secrets and in your own browser. None ar
 Node 22 or later. There is nothing to install.
 
 ```bash
-node scripts/fetch.mjs          # writes data/*.json; set TOMTOM_KEY for real drive times
-python3 -m http.server 8000     # then open http://localhost:8000
+node scripts/fetch.mjs          # writes site/data/*.json; set TOMTOM_KEY for real drive times
+python3 -m http.server 8000 -d site     # then open http://localhost:8000
 ```
 
 ## Tests
@@ -216,32 +216,37 @@ The page itself has a browser test: `node test/ui/smoke.mjs` opens every tab of 
 ## Project layout
 
 ```
-index.html, css/        the page shell and styles
-js/app.js               rendering and interaction
-js/logic.js             the verdict and its thresholds (TH)
-js/config.js            destinations, route points, cameras
-js/normalize.js         turns the raw feeds into one shape
-js/alerts.js, sync.js   change alerts and Gist sync
-js/share.js, food.js    share links, places to eat
-js/i18n.js              English and Chinese text
-js/routes/              the map line of each route
-js/vendor/              Leaflet and hls.js
-sw.js                   Service Worker
+site/                   everything GitHub Pages serves
+  index.html, css/      the page shell and styles
+  js/app.js             rendering and interaction
+  js/logic.js           the verdict and its thresholds (TH)
+  js/config.js          destinations, route points, cameras
+  js/normalize.js       turns the raw feeds into one shape
+  js/alerts.js, sync.js change alerts and Gist sync
+  js/share.js, food.js  share links, places to eat
+  js/i18n.js            English and Chinese text
+  js/routes/            the map line of each route
+  js/vendor/            Leaflet and hls.js
+  icons/                app icons
+  sw.js                 Service Worker (has to sit at the top of the site)
+  data/                 written by the fetch script, not committed
 scripts/fetch.mjs       fetches every source (runs in Actions)
 scripts/notify.mjs      sends change alerts
 scripts/lib.mjs         pure helpers and the TomTom budget
+scripts/restore/        older history records merged back by the fetch script
 test/                   node --test suites
+docs/screenshots/       pictures used in the README
 ```
 
 ## Add a destination
 
-Append an entry to `DESTINATIONS` in `js/config.js` (route points, highways, resort cams), add its map line as `js/routes/<id>.js`, and list that file in `SHELL` in `sw.js`. Thresholds for the verdict live in `TH` in `js/logic.js`.
+Append an entry to `DESTINATIONS` in `site/js/config.js` (route points, highways, resort cams), add its map line as `site/js/routes/<id>.js`, and list that file in `SHELL` in `site/sw.js`. Thresholds for the verdict live in `TH` in `site/js/logic.js`.
 
 - `drivePins` are the waypoints TomTom is routed through. Use only points on the mountain road, never a town centre. On a divided freeway give the point a `pin` with a spot on each carriageway (see Donner Summit).
 - A trip that uses a second highway at the end lists it under `route.also` with its own directions (CA-267 for Northstar); chain control, closures and incidents are then checked on both. `route.lonMax` cuts off what lies past the turn-off.
-- Places to eat (`js/food.js`) are tied to a route by `highway`; a place on the way to more than one resort lists them all (`['US-50', 'I-80']` for Davis). Each resort's Roads tab shows only the places on its own route.
+- Places to eat (`site/js/food.js`) are tied to a route by `highway`; a place on the way to more than one resort lists them all (`['US-50', 'I-80']` for Davis). Each resort's Roads tab shows only the places on its own route.
 - Every new destination adds TomTom requests: redo the budget in `scripts/lib.mjs` (a test checks it stays under the quota).
 
 ## License
 
-The code is released under the [MIT License](LICENSE). The bundled libraries keep their own licenses: Leaflet (BSD 2-Clause, `js/vendor/LICENSE`) and hls.js (Apache 2.0, `js/vendor/LICENSE-hls.txt`). The data shown on the page belongs to the sources listed under [Data sources](#data-sources) and is used under their terms; the MIT License does not cover it.
+The code is released under the [MIT License](LICENSE). The bundled libraries keep their own licenses: Leaflet (BSD 2-Clause, `site/js/vendor/LICENSE`) and hls.js (Apache 2.0, `site/js/vendor/LICENSE-hls.txt`). The data shown on the page belongs to the sources listed under [Data sources](#data-sources) and is used under their terms; the MIT License does not cover it.

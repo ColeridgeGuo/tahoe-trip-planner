@@ -3,10 +3,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import * as L from '../js/logic.js';
+import * as L from '../site/js/logic.js';
 import { messageSigns, pastField, addHistory, HISTORY_MAX, PAST_H } from '../scripts/lib.mjs';
-import { DESTINATIONS } from '../js/config.js';
-import { STR } from '../js/i18n.js';
+import { DESTINATIONS } from '../site/js/config.js';
+import { STR } from '../site/js/i18n.js';
 import { makeData, dest, route, T0, H, NOW, AWD, hourIdx, factor } from './helpers.mjs';
 
 const IDS = DESTINATIONS.map((d) => d.id);
@@ -149,19 +149,19 @@ describe('rain on the mountain', () => {
 });
 
 describe('lists kept in step by hand', () => {
-  const imports = [...read('js/app.js').matchAll(/from '\.\/([\w./-]+\.js)'/g)].map((m) => `js/${m[1]}`);
+  const imports = [...read('site/js/app.js').matchAll(/from '\.\/([\w./-]+\.js)'/g)].map((m) => `js/${m[1]}`);
   test('every module app.js imports is preloaded by index.html', () => {
-    for (const f of ['js/app.js', ...imports]) assert.ok(read('index.html').includes(`<link rel="modulepreload" href="${f}">`), f);
+    for (const f of ['js/app.js', ...imports]) assert.ok(read('site/index.html').includes(`<link rel="modulepreload" href="${f}">`), f);
   });
   test('every script of the page is in the offline list of sw.js', () => {
-    const sw = read('sw.js');
-    const own = readdirSync(new URL('../js/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`);
+    const sw = read('site/sw.js');
+    const own = readdirSync(new URL('../site/js/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`);
     for (const f of [...own, ...imports, 'css/style.css']) assert.ok(sw.includes(`'${f}'`), f);
   });
   // A key that is missing from the wording file is shown as the key itself; nothing else would notice.
   test('every wording key the page and the alerts name outright exists in both languages', () => {
     const has = (dict, key) => key.split('.').reduce((o, k) => (o == null ? o : o[k]), dict) != null;
-    const keys = new Set([...(read('js/app.js') + read('scripts/notify.mjs')).matchAll(/\bt\('([A-Za-z0-9_.]+)'\s*[,)]/g)].map((m) => m[1]));
+    const keys = new Set([...(read('site/js/app.js') + read('scripts/notify.mjs')).matchAll(/\bt\('([A-Za-z0-9_.]+)'\s*[,)]/g)].map((m) => m[1]));
     assert.ok(keys.size > 150);
     for (const lang of ['zh', 'en']) for (const k of keys) assert.ok(has(STR[lang], k), `${lang}: ${k}`);
   });
