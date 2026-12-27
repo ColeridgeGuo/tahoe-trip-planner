@@ -29,6 +29,7 @@ It reads chain control, closures, CHP incidents, the forecast along the road and
 | Heavenly | US-50 over Echo Summit | TomTom, live and forecast |
 | Kirkwood | CA-88 over Carson Spur | Usual time, with a Google Maps link for the live one |
 | Northstar | I-80 over Donner Summit, then CA-267 | Usual time, with a Google Maps link for the live one |
+| Palisades | I-80 over Donner Summit, then CA-89 | Usual time, with a Google Maps link for the live one |
 
 The trip starts in San Mateo. The page is in English and Chinese, in °F or °C, miles or kilometres, light or dark.
 
@@ -124,7 +125,7 @@ flowchart LR
 <details>
 <summary><b>Drive times and the TomTom allowance</b></summary>
 
-- Only Heavenly (`driveTimes: 'tomtom'` in `site/js/config.js`) gets drive times from TomTom; it uses the whole free allowance. Kirkwood and Northstar (`driveTimes: 'maps'`) send no TomTom requests: the page uses the route's usual drive time for them and links to Google Maps for the live one (`mapsUrl` in `site/js/logic.js`, a plain Maps URL, no key and no charge; it cannot carry a departure time, so a later departure is set inside Google Maps). The best-departure hints, drive-time bars and drive-time alerts therefore exist for Heavenly only.
+- Only Heavenly (`driveTimes: 'tomtom'` in `site/js/config.js`) gets drive times from TomTom; it uses the whole free allowance. Kirkwood, Northstar and Palisades (`driveTimes: 'maps'`) send no TomTom requests: the page uses the route's usual drive time for them and links to Google Maps for the live one (`mapsUrl` in `site/js/logic.js`, a plain Maps URL, no key and no charge; it cannot carry a departure time, so a later departure is set inside Google Maps). The best-departure hints, drive-time bars and drive-time alerts therefore exist for Heavenly only.
 - Drive times come from TomTom (`TOMTOM_KEY` secret): live every 30 minutes, hourly for the next 24 h (the next 3 hours refreshed hourly, the rest every 12 h), and every 2 h out to 8 days (refreshed once a day). That is about 506 requests a day, or 15,700 of the 20,000 free Routing API requests a month.
 - Each drive time also says when the drive reaches every point along the route (Sacramento, Placerville, Kyburz, Echo Summit), read off the route TomTom returned, so the weather shown for a point is the weather at the moment you are there. This costs no extra requests. A point the chosen route does not pass (TomTom sometimes goes via Stockton instead of Sacramento) is placed between its neighbours.
 - TomTom's drive time for a later departure is its usual traffic for that hour and knows nothing about snow. When the forecast has snow falling or lying as you cross, the page adds an estimated range for the pass (`TH.snowDelay`: 10-30 min, measured in the storm of 18-20 Nov 2026; it does not cover traffic being held, which the page mentions in words) next to the drive time and the arrival time. The TomTom figure itself, the pass-through times and the verdict are not changed by it. Leaving now with chain control already up, the live time is left as it is.
@@ -243,7 +244,7 @@ docs/screenshots/       pictures used in the README
 Append an entry to `DESTINATIONS` in `site/js/config.js` (route points, highways, resort cams), add its map line as `site/js/routes/<id>.js`, and list that file in `SHELL` in `site/sw.js`. Thresholds for the verdict live in `TH` in `site/js/logic.js`.
 
 - `drivePins` are the waypoints TomTom is routed through. Use only points on the mountain road, never a town centre. On a divided freeway give the point a `pin` with a spot on each carriageway (see Donner Summit).
-- A trip that uses a second highway at the end lists it under `route.also` with its own directions (CA-267 for Northstar); chain control, closures and incidents are then checked on both. `route.lonMax` cuts off what lies past the turn-off.
+- A trip that uses a second highway at the end lists it under `route.also` with its own directions (CA-267 for Northstar, CA-89 for Palisades, which also gives `latMin` / `latMax` because only the stretch from Truckee to Olympic Valley is driven); chain control, closures and incidents are then checked on both. `route.lonMax` cuts off what lies past the turn-off.
 - Places to eat (`site/js/food.js`) are tied to a route by `highway`; a place on the way to more than one resort lists them all (`['US-50', 'I-80']` for Davis). Each resort's Roads tab shows only the places on its own route.
 - Every new destination adds TomTom requests: redo the budget in `scripts/lib.mjs` (a test checks it stays under the quota).
 

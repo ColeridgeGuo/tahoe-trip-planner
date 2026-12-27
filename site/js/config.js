@@ -258,6 +258,90 @@ export const DESTINATIONS = [
       },
     },
   },
+  {
+    // Palisades Tahoe, the Olympic Valley side (the village and the main base area). Not an Epic resort, so
+    // its cameras and report pages are the resort's own.
+    id: 'palisades',
+    driveTimes: 'maps',
+    name: { zh: 'Palisades', en: 'Palisades' },
+    route: {
+      label: 'I-80',
+      highway: 'I-80',
+      driveHours: 3.75,
+      distanceKm: 343,
+      climb: { zh: '2,200 m', en: '7,200 ft' },
+      mapFocus: [[39.05, -121.0], [39.42, -120.05]],
+      outboundDir: 'East',
+      returnDir: 'West',
+      // The trip leaves I-80 at the CA-89 south exit on the west side of Truckee; the rest of Truckee and
+      // everything east of it is not on it.
+      lonMax: -120.2,
+      // The last 13 km, Truckee to Olympic Valley Rd, are on CA-89, which has its own chain control and runs
+      // north-south. Only that stretch counts: CA-89 goes on south round the west shore (Emerald Bay shuts
+      // in most storms) and north of I-80 to Sierraville, and neither is on the trip.
+      also: [{ highway: 'SR-89', label: 'CA-89', outboundDir: 'South', returnDir: 'North', latMin: 39.204, latMax: 39.325 }],
+      points: [
+        ORIGIN,
+        // Where I-80 passes Sacramento (north of downtown), so the drive can be timed against it.
+        { id: 'sac', name: { zh: '萨克拉门托', en: 'Sacramento' }, lat: 38.6415, lon: -121.4697, offsetH: 1.8, role: 'valley' },
+        { id: 'colfax', name: { zh: 'Colfax', en: 'Colfax' }, lat: 39.1007, lon: -120.9533, offsetH: 2.65, role: 'foothill' },
+        { id: 'gap', name: { zh: 'Emigrant Gap', en: 'Emigrant Gap' }, lat: 39.2968, lon: -120.6727, offsetH: 3.05, role: 'mountain' },
+        // I-80 is a divided freeway, so the drive-time waypoint sits on the carriageway of each direction
+        // (a single point could snap to the far side and force a turn-around).
+        { id: 'pass', name: { zh: 'Donner Summit 垭口', en: 'Donner Summit' }, lat: 39.3393, lon: -120.3472, offsetH: 3.35, role: 'mountain', pin: { out: [39.33949, -120.347], back: [39.33995, -120.34771] } },
+        // Where CA-89 leaves I-80 and crosses the Truckee River (West River St).
+        { id: 'truckee', name: { zh: 'Truckee', en: 'Truckee' }, lat: 39.3152, lon: -120.204, offsetH: 3.5, role: 'mountain' },
+        { id: 'town', name: { zh: 'Palisades 村', en: 'Palisades village' }, lat: 39.197, lon: -120.2357, offsetH: 3.75, role: 'mountain' },
+        { id: 'summit', name: { zh: 'Palisades 高处', en: 'Palisades upper mountain' }, lat: 39.19, lon: -120.266, role: 'resort' },
+      ],
+      mountainPoints: ['gap', 'pass', 'truckee', 'town'],
+      drivePins: ['pass'],
+      townPoint: 'town',
+      mountainLonMin: -121.0, // just below Colfax
+      mapsPlace: 'The Village at Palisades Tahoe, Olympic Valley, CA',
+      // US-50 to South Lake Tahoe, then CA-89 up the west shore past Emerald Bay and Tahoe City.
+      alternates: [
+        {
+          highway: 'US-50',
+          label: { zh: 'US-50 (Echo Summit) → CA-89', en: 'US-50 (Echo Summit) → CA-89' },
+          legs: [{ highway: 'US-50', out: 'East', back: 'West' }, { highway: 'SR-89', out: 'North', back: 'South', box: { latMin: 38.9, latMax: 39.204 } }],
+        },
+      ],
+    },
+    feeds: {
+      ccDistricts: [3],
+      chainHighways: ['I-80', 'SR-89', 'US-50'],
+      cctvDistricts: [3],
+      camRoads: [{ highway: 'I-80', lonMin: -121.0, lonMax: -120.2 }, { highway: 'SR-89', latMin: 39.204, latMax: 39.325 }],
+      lcsDistricts: [3],
+      incidentBox: { latMin: 38.5, latMax: 39.45, lonMin: -121.6, lonMax: -120.0 },
+      incidentMatch: '(^|[^0-9])80([^0-9]|$)',
+      alertPoints: ['pass', 'town', 'summit'],
+    },
+    resort: {
+      basePoint: 'town',
+      windLifts: { zh: '缆车 (Tram) 和高处缆车', en: 'Tram and upper lifts' },
+      summitPoint: 'summit',
+      // Top, middle and bottom of the lift-served mountain in metres (the resort's published figures: 9,050 ft
+      // at Granite Chief, 8,200 ft at High Camp, 6,200 ft at the village), for the snowfall forecast (js/snow.js).
+      elev: { top: 2758, mid: 2499, base: 1890 },
+      snotel: [
+        { id: '784:CA:SNTL', name: 'Palisades Tahoe', where: { zh: '雪场内，高处', en: 'on the mountain, high up' }, elevFt: 8010 },
+        { id: '809:CA:SNTL', name: 'Tahoe City Cross', where: { zh: '雪场东南 8 公里，低处', en: '5 mi southeast, low down' }, elevFt: 6760 },
+      ],
+      cams: [
+        { name: { zh: '山脚 (6,200 ft)', en: 'Base area (6,200 ft)' }, embed: 'https://relay.ozolio.com/pub.api?cmd=embed&oid=EMB_ZIGI00000147' },
+        { name: { zh: 'High Camp (8,200 ft)', en: 'High Camp (8,200 ft)' }, embed: 'https://relay.ozolio.com/pub.api?cmd=embed&oid=EMB_EIFC0000015B' },
+        { name: { zh: 'Siberia 缆车顶', en: 'Top of Siberia' }, embed: 'https://relay.ozolio.com/pub.api?cmd=embed&oid=EMB_OBCE00000ECB' },
+        { name: { zh: 'Far East 缆车顶', en: 'Top of Far East' }, embed: 'https://relay.ozolio.com/pub.api?cmd=embed&oid=EMB_EMST000001C4' },
+      ],
+      links: {
+        cams: 'https://www.palisadestahoe.com/mountain-information/webcams',
+        lifts: 'https://www.palisadestahoe.com/mountain-information/mountain-report',
+        snow: 'https://www.palisadestahoe.com/mountain-information/mountain-report',
+      },
+    },
+  },
 ];
 
 export const DEFAULT_VEHICLE = { drive: 'awd', snowTires: true, chains: true, ev: true };

@@ -346,20 +346,30 @@ export function altChain(data, alt, direction) {
 
 // The roads a trip is checked on: the route's main highway, plus any other it uses on the way (`route.also`,
 // e.g. CA-267 from Truckee to Northstar), each with its own direction of travel there and back. A road with
-// `lonMax` is left at that longitude: whatever lies further east on it is past the turn-off.
+// `lonMax` is left at that longitude: whatever lies further east on it is past the turn-off. A road in
+// `route.also` can carry `latMin` / `latMax` as well: the trip is on it only between those latitudes (CA-89
+// from Truckee to Olympic Valley, not the west shore beyond it or the road north to Sierraville).
 export function roadsOf(route) {
   return [{ highway: route.highway, label: route.label, outboundDir: route.outboundDir, returnDir: route.returnDir, lonMax: route.lonMax }, ...(route.also || [])];
+}
+// Is a place on the stretch of `road` that the trip drives? A record with two ends (a closure) is off it
+// only when both ends lie beyond the same limit. A coordinate that is missing is never a reason to drop it.
+export function onStretch(road, lat, lon, endLat = lat, endLon = lon) {
+  const all = (a, b, f) => a != null && f(a) && f(b ?? a);
+  if (road.lonMax != null && all(lon, endLon, (v) => v > road.lonMax)) return false;
+  if (road.latMin != null && all(lat, endLat, (v) => v < road.latMin)) return false;
+  if (road.latMax != null && all(lat, endLat, (v) => v > road.latMax)) return false;
+  return true;
 }
 // Which of the route's roads a record (chain checkpoint, closure, incident) is on. Records saved before
 // roads were told apart carry no `hw` and belong to the main highway.
 const roadOf = (route, rec) => { const rs = roadsOf(route); return rs.find((x) => x.highway === (rec.hw ?? route.highway)) || rs[0]; };
 // Is this record on the trip in the given direction ('out' / 'back')? It has to face the way the trip
-// travels on its road, and not lie past the point where the trip leaves that road.
+// travels on its road, and lie on the stretch of that road that the trip drives.
 export function onTrip(route, direction) {
   return (rec) => {
     const road = roadOf(route, rec);
-    // A closure has two ends (lon, endLon): it is past the turn-off only if both are.
-    if (road.lonMax != null && rec.lon != null && Math.min(rec.lon, rec.endLon ?? rec.lon) > road.lonMax) return false;
+    if (!onStretch(road, rec.lat, rec.lon, rec.endLat, rec.endLon)) return false;
     return inDir(rec.dir, direction === 'out' ? road.outboundDir : road.returnDir);
   };
 }

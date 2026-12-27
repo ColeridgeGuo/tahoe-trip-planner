@@ -29,6 +29,7 @@
 | Heavenly | US-50，翻 Echo Summit | TomTom 实时和预测 |
 | Kirkwood | CA-88，翻 Carson Spur | 平常车程，实时的点链接到 Google Maps 看 |
 | Northstar | I-80 翻 Donner Summit，再走 CA-267 | 平常车程，实时的点链接到 Google Maps 看 |
+| Palisades | I-80 翻 Donner Summit，再走 CA-89 | 平常车程，实时的点链接到 Google Maps 看 |
 
 出发地是圣马特奥。页面有中文和英文，温度可选 °C 或 °F，长度可选英里或公里，有浅色和深色外观。
 
@@ -124,7 +125,7 @@ flowchart LR
 <details>
 <summary><b>车程和 TomTom 额度</b></summary>
 
-- 只有 Heavenly（`site/js/config.js` 里 `driveTimes: 'tomtom'`）从 TomTom 取车程，免费额度全部给它用。Kirkwood 和 Northstar（`driveTimes: 'maps'`）不发 TomTom 请求：页面用这条路线的平常车程，实时车程链接到 Google Maps 去看（`site/js/logic.js` 的 `mapsUrl`，普通的地图网址，不要密钥也不收费；它带不了出发时间，之后出发要在 Google Maps 里自己设）。所以建议出发时间、车程条和车程提醒只有 Heavenly 有。
+- 只有 Heavenly（`site/js/config.js` 里 `driveTimes: 'tomtom'`）从 TomTom 取车程，免费额度全部给它用。Kirkwood、Northstar 和 Palisades（`driveTimes: 'maps'`）不发 TomTom 请求：页面用这条路线的平常车程，实时车程链接到 Google Maps 去看（`site/js/logic.js` 的 `mapsUrl`，普通的地图网址，不要密钥也不收费；它带不了出发时间，之后出发要在 Google Maps 里自己设）。所以建议出发时间、车程条和车程提醒只有 Heavenly 有。
 - 车程来自 TomTom（密钥放在 `TOMTOM_KEY` secret 里）：实时车程每 30 分钟一次，未来 24 小时按小时（最近 3 小时每小时刷新，其余每 12 小时刷新），之后到第 8 天每 2 小时一个点（每天刷新一次）。合计每天约 506 次请求，每月约 15,700 次，免费的 Routing API 额度是每月 20,000 次。
 - 每个车程还带有开到沿途各点（Sacramento、Placerville、Kyburz、Echo Summit）的时刻，是从 TomTom 返回的路线上读出来的，所以某个点显示的天气就是你开到那里时的天气。这不多花请求。所选路线不经过的点（TomTom 有时走 Stockton 而不走 Sacramento）按前后两点之间估算。
 - TomTom 对之后出发给的车程是那个小时的平常路况，不知道下雪。预报显示经过时在下雪或路面有积雪时，页面会在车程和到达时间旁边加一个山口路段的估计范围（`TH.snowDelay`：多 10 到 30 分钟，按 2026 年 11 月 18 到 20 日那场雪的实测；不含临时拦车，页面上另有文字说明）。TomTom 的数字、沿途各点的时刻和结论都不因此改变。现在出发且链条管制已经在执行时，实时车程保持原样。
@@ -243,7 +244,7 @@ docs/screenshots/       README 用的截图
 在 `site/js/config.js` 的 `DESTINATIONS` 里加一项（沿途各点、公路、雪场摄像头），把它的地图线加为 `site/js/routes/<id>.js`，并把这个文件列进 `site/sw.js` 的 `SHELL`。结论的阈值在 `site/js/logic.js` 的 `TH` 里。
 
 - `drivePins` 是 TomTom 选路时经过的途经点。只用山路上的点，不要用市中心。在分隔式高速上，给这个点加 `pin`，去程和返程各放一个落在对应车道上的坐标（参考 Donner Summit）。
-- 行程最后一段用到第二条公路时，把它写在 `route.also` 里并给出自己的方向（Northstar 的 CA-267）；链条管制、封路和事故会在两条路上都检查。`route.lonMax` 用来排除转出点之后的记录。
+- 行程最后一段用到第二条公路时，把它写在 `route.also` 里并给出自己的方向（Northstar 的 CA-267；Palisades 的 CA-89 还带 `latMin` / `latMax`，因为只走 Truckee 到 Olympic Valley 这一段）；链条管制、封路和事故会在两条路上都检查。`route.lonMax` 用来排除转出点之后的记录。
 - 沿路吃饭的店（`site/js/food.js`）用 `highway` 挂到路线上；几个雪场都路过的店写成列表（Davis 是 `['US-50', 'I-80']`）。每个雪场的“路况”页只显示自己路线上的店。
 - 每加一个目的地都会增加 TomTom 请求：要重算 `scripts/lib.mjs` 里的预算（有一条测试检查它不超过额度）。
 

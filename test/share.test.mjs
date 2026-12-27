@@ -5,7 +5,7 @@ import { shareQuery, parseShare, sharedDepart } from '../site/js/share.js';
 import { index } from '../site/js/logic.js';
 import { makeData, T0, H, NOW } from './helpers.mjs';
 
-const IDS = ['heavenly', 'kirkwood', 'northstar'];
+const IDS = ['heavenly', 'kirkwood', 'northstar', 'palisades'];
 
 test('a picked departure goes into the address and comes back the same', () => {
   const view = { destId: 'kirkwood', direction: 'back', depart: { day: '2026-11-22', h: 7 } };

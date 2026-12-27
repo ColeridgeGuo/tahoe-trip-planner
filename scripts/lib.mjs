@@ -1,4 +1,5 @@
 // Pure helpers for scripts/fetch.mjs: no network, no files, so they can be tested (test/fetch-lib.test.mjs).
+import { onStretch } from '../site/js/logic.js';
 export const HOURS = 168;
 export const MAX_CARRY_MS = 24 * 36e5; // older than this, a carried-over source is dropped rather than shown
 
@@ -237,7 +238,7 @@ export function messageSigns(json, roads, lonMin = -Infinity) {
     const l = c.location || {};
     const road = roads.find((x) => x.highway === l.route);
     const lon = +l.longitude;
-    if (!road || !/^true$/i.test(c.inService || '') || !Number.isFinite(lon) || lon < lonMin || lon > (road.lonMax ?? Infinity)) continue;
+    if (!road || !/^true$/i.test(c.inService || '') || !Number.isFinite(lon) || lon < lonMin || !onStretch(road, +l.latitude, lon)) continue;
     const m = c.message || {};
     const pages = [1, 2].map((n) => [1, 2, 3].map((k) => String(m[`phase${n}`]?.[`phase${n}Line${k}`] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)).filter((p) => p.length);
     if (!pages.length) continue;

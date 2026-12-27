@@ -4,7 +4,7 @@ import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { DESTINATIONS } from '../site/js/config.js';
 import { CC_URL, normalizeChain, incidentDir } from '../site/js/normalize.js';
 import { HOURS, source, carriedWeather, hourly, ptToMs, stopTimes, addHistory, quotaUsed, dedupe, dedupeIncidents, streamUrl, liveStreams, incidentRoad, MONTHLY_QUOTA, HOURLY_EVERY_MS, LONG_EVERY_MS, LONG_STEP_H, LONG_TO_H, keptLive, keptHours, snotelStations, SNOTEL_EVERY_MS, messageSigns, pastField, SNOW_EVERY_MS, ENS_EVERY_MS, addSnowHistory, withOldRows, HISTORY_MAX, SNOW_HISTORY_MAX } from './lib.mjs';
-import { chainFor, chainOn, roadsOf, isDetour, historyFile, dayKey } from '../site/js/logic.js';
+import { chainFor, chainOn, roadsOf, onStretch, isDetour, historyFile, dayKey } from '../site/js/logic.js';
 import { omUrl, buildSnow, ensUrl, buildEns } from '../site/js/snow.js';
 import { seasonUrl, seasonStations } from '../site/js/season.js';
 import { gridUrl, gridFile } from '../site/js/snowmap.js';
@@ -78,7 +78,7 @@ async function cams(feeds, prev) {
     for (const { cctv: c } of j.data) {
       const l = c.location;
       const road = roads.find((x) => x.highway === l.route);
-      if (!road || c.inService !== 'true' || +l.longitude < (road.lonMin ?? -Infinity) || +l.longitude > (road.lonMax ?? Infinity)) continue;
+      if (!road || c.inService !== 'true' || +l.longitude < (road.lonMin ?? -Infinity) || !onStretch(road, +l.latitude, +l.longitude)) continue;
       const img = c.imageData?.static?.currentImageURL;
       if (!img) continue;
       out.push({
@@ -117,7 +117,7 @@ async function closures(feeds, route) {
       const e = c.location.end;
       const road = roads.find((x) => x.highway === b.beginRoute);
       if (!road) continue;
-      if (road.lonMax != null && Math.min(+b.beginLongitude, +e.endLongitude) > road.lonMax) continue; // past the turn-off
+      if (!onStretch(road, +b.beginLatitude, +b.beginLongitude, +e.endLatitude, +e.endLongitude)) continue; // not on the stretch the trip drives
       const k = c.closure;
       const t = k.closureTimestamp;
       const start = +t.closureStartEpoch * 1000;
@@ -168,8 +168,7 @@ async function incidents(feeds, route) {
     const desc = tag(log, 'LocationDesc');
     const on = incidentRoad(loc, desc, roads, feeds.incidentMatch, incidentDir);
     if (!on) continue;
-    const lonMax = roads.find((x) => x.highway === on.hw).lonMax;
-    if (lonMax != null && lon > lonMax) continue; // past the turn-off
+    if (!onStretch(roads.find((x) => x.highway === on.hw), lat, lon)) continue; // not on the stretch the trip drives
     const details = [...log.matchAll(/<IncidentDetail>([\s\S]*?)<\/IncidentDetail>/g)].map((m) => unq(m[1]).replace(/^\[\d+\]\s*/, ''));
     out.push({
       id: (/ID = "([^"]+)"/.exec(log) || [])[1],
