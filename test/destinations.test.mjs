@@ -1,5 +1,5 @@
 // Every destination in js/config.js: that its configuration hangs together, that Heavenly is still exactly
-// what it was, and that Kirkwood (CA-88) and Northstar (I-80 + CA-267) are judged on their own roads.
+// what it was, and that Kirkwood (CA-88), Northstar (I-80 + CA-267) and Palisades (I-80 + CA-89) are judged on their own roads.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,13 +15,14 @@ const by = (id) => DESTINATIONS.find((d) => d.id === id);
 const heavenly = by('heavenly');
 const kirkwood = by('kirkwood');
 const northstar = by('northstar');
-const cc = (hw, dir, level, lon) => ({ hw, name: `cc ${hw} ${dir} ${lon ?? ''}`, dir, level, lon, status: level > 0 ? `R-${level}` : '' });
+const palisades = by('palisades');
+const cc = (hw, dir, level, lon, lat) => ({ hw, name: `cc ${hw} ${dir} ${lon ?? ''}`, dir, level, lon, lat, status: level > 0 ? `R-${level}` : '' });
 const go = (dest, data, direction = 'out') => L.evaluate(data, dest, { departMs: NOW, direction, vehicle: AWD, nowMs: NOW });
 
 describe('destinations', () => {
-  test('Heavenly, Kirkwood and Northstar, in that order', () => {
-    assert.deepEqual(DESTINATIONS.map((d) => d.id), ['heavenly', 'kirkwood', 'northstar']);
-    assert.deepEqual(DESTINATIONS.map((d) => d.route.label), ['US-50', 'CA-88', 'I-80']);
+  test('Heavenly, Kirkwood, Northstar and Palisades, in that order', () => {
+    assert.deepEqual(DESTINATIONS.map((d) => d.id), ['heavenly', 'kirkwood', 'northstar', 'palisades']);
+    assert.deepEqual(DESTINATIONS.map((d) => d.route.label), ['US-50', 'CA-88', 'I-80', 'I-80']);
   });
   test('Heavenly is unchanged: names, route points and drive-time waypoints', () => {
     const r = heavenly.route;
@@ -64,14 +65,15 @@ describe('destinations', () => {
         for (const id of [...r.mountainPoints, ...r.drivePins, r.townPoint, ...d.feeds.alertPoints, d.resort.basePoint, d.resort.summitPoint]) assert.ok(pt(id), id);
         assert.equal(new Set(r.points.map((p) => p.id)).size, r.points.length);
       });
-      test('starts in San Mateo and the timed points run west to east with rising offsets', () => {
+      test('starts in San Mateo and the timed points run west to east with rising offsets (the last may turn back west)', () => {
         assert.deepEqual(r.points[0].name, { zh: '圣马特奥', en: 'San Mateo' });
         const timed = r.points.filter((p) => p.offsetH != null);
         assert.equal(timed.at(-1).id, r.townPoint);
         assert.equal(timed.at(-1).offsetH, r.driveHours);
         for (let i = 1; i < timed.length; i++) {
           assert.ok(timed[i].offsetH > timed[i - 1].offsetH, timed[i].id);
-          assert.ok(timed[i].lon > timed[i - 1].lon, timed[i].id);
+          // The resort end can lie west of where the trip leaves the main highway (Olympic Valley, down CA-89 from Truckee).
+          if (!(r.also && i === timed.length - 1)) assert.ok(timed[i].lon > timed[i - 1].lon, timed[i].id);
         }
       });
       test('drive-time waypoints are mountain points only, never a town centre', () => {
@@ -251,6 +253,70 @@ describe('Northstar: I-80, then CA-267', () => {
   });
 });
 
+describe('Palisades: I-80, then CA-89 from Truckee to Olympic Valley', () => {
+  const r = palisades.route;
+  // Checkpoints as Caltrans lists them on CA-89, north to south.
+  const HOBART = [-120.1877, 39.398], PROSSER = [-120.1724, 39.3414], RIVER = [-120.204, 39.3152], OV_N = [-120.1988, 39.2065], OV_S = [-120.2009, 39.2021], TAHOE_CITY = [-120.144, 39.1663], EMERALD = [-120.0852, 38.9514];
+  test('its roads: I-80 east/west and CA-89 south/north', () => {
+    assert.deepEqual(L.roadsOf(r).map((x) => [x.highway, x.label, x.outboundDir, x.returnDir]), [['I-80', 'I-80', 'East', 'West'], ['SR-89', 'CA-89', 'South', 'North']]);
+  });
+  test('chain control on I-80 and on CA-89 between Truckee and Olympic Valley decides the trip', () => {
+    assert.equal(go(palisades, makeData({ chain: [...quietChain(r), cc('I-80', 'East', 3, -120.45)] }, r)).level, 'nogo');
+    const south = makeData({ chain: [...quietChain(r), cc('SR-89', 'South', 3, ...RIVER)] }, r);
+    assert.equal(go(palisades, south).level, 'nogo');
+    assert.equal(go(palisades, south, 'back').level, 'go');
+    const north = makeData({ chain: [...quietChain(r), cc('SR-89', 'North', 3, ...OV_N)] }, r);
+    assert.equal(go(palisades, north).level, 'go');
+    assert.equal(go(palisades, north, 'back').level, 'nogo');
+  });
+  test('the rest of CA-89 is not on the trip: Emerald Bay closed, Tahoe City, the road north of I-80', () => {
+    const data = makeData({
+      chain: [...quietChain(r), cc('SR-89', 'North', 4, ...EMERALD), cc('SR-89', 'South', 4, ...EMERALD), cc('SR-89', 'South', 3, ...OV_S), cc('SR-89', 'North', 3, ...TAHOE_CITY), cc('SR-89', 'North', 3, ...PROSSER), cc('SR-89', 'South', 3, ...HOBART)],
+      closures: [closure({ hw: 'SR-89', dir: 'South', lat: 38.95, lon: -120.09, endLat: 38.98, endLon: -120.1 }), closure({ hw: 'SR-89', dir: 'North', lat: 39.4, lon: -120.19, endLat: 39.5, endLon: -120.28 })],
+      incidents: [incident({ hw: 'SR-89', dir: 'South', lat: 39.1, lon: -120.15 })],
+    }, r);
+    for (const dir of ['out', 'back']) {
+      assert.equal(go(palisades, data, dir).level, 'go', dir);
+      assert.equal(L.chainOn(data, r, dir).max, 0, dir);
+    }
+  });
+  test('a closure that reaches into the stretch counts, whichever end is logged first', () => {
+    for (const [lat, endLat] of [[39.1663, 39.25], [39.25, 39.1663]]) {
+      const data = makeData({ closures: [closure({ hw: 'SR-89', dir: 'South', lat, lon: -120.2, endLat, endLon: -120.2 })] }, r);
+      assert.equal(go(palisades, data).level, 'nogo');
+      assert.equal(go(palisades, data, 'back').level, 'go');
+    }
+  });
+  test('only the west-shore checkpoints with no row on the stretch: cannot confirm, not "no chain control"', () => {
+    const data = makeData({ chain: [cc('I-80', 'East', 0, -120.45), cc('SR-89', 'South', 0, ...EMERALD)] }, r);
+    assert.equal(L.chainOn(data, r, 'out').max, -1);
+  });
+  test('I-80 east of the CA-89 exit (the rest of Truckee and beyond) is not on the trip', () => {
+    const data = makeData({ chain: [...quietChain(r), cc('I-80', 'East', 4, -120.084)], closures: [closure({ hw: 'I-80', dir: 'East', lon: -120.17 })] }, r);
+    assert.equal(go(palisades, data).level, 'go');
+  });
+  test('onStretch: no limits, missing coordinates and one-ended records', () => {
+    const ca89 = L.roadsOf(r)[1];
+    assert.equal(L.onStretch({}, 1, 2), true);
+    assert.equal(L.onStretch(ca89, undefined, undefined), true);
+    assert.equal(L.onStretch(ca89, 39.3152, -120.204), true);
+    assert.equal(L.onStretch(ca89, 39.2021, -120.2009), false);
+    assert.equal(L.onStretch(ca89, 39.3414, -120.1724), false);
+    assert.equal(L.onStretch({ lonMax: -120.2 }, 39.3, -120.19), false);
+    assert.equal(L.onStretch({ lonMax: -120.2 }, 39.3, -120.19, 39.3, -120.3), true);
+  });
+  test('the alternate comes up the west shore: CA-89 from South Lake Tahoe to Olympic Valley', () => {
+    const data = makeData({ chain: [...quietChain(r), cc('US-50', 'East', 0, -120.2), cc('SR-89', 'North', 4, ...EMERALD), cc('SR-89', 'North', 2, ...OV_N)] }, r);
+    assert.equal(L.altChain(data, r.alternates[0], 'out').max, 4);
+    assert.equal(L.altChain(makeData({ chain: [cc('US-50', 'East', 0, -120.2), cc('SR-89', 'North', 0, ...TAHOE_CITY), cc('SR-89', 'North', 2, ...OV_N)] }, r), r.alternates[0], 'out').max, 0);
+  });
+  test('the Google Maps link ends at the village and goes over Donner Summit', () => {
+    const q = new URL(L.mapsUrl(palisades, 'out')).searchParams;
+    assert.equal(q.get('destination'), 'The Village at Palisades Tahoe, Olympic Valley, CA');
+    assert.equal(q.get('waypoints'), '39.33949,-120.347');
+  });
+});
+
 describe('CHP incidents: which road, which way', () => {
   const road = (dest, loc, desc = '') => incidentRoad(loc, desc, L.roadsOf(dest.route), dest.feeds.incidentMatch, incidentDir);
   test('Heavenly: US-50 as before', () => {
@@ -272,11 +338,17 @@ describe('CHP incidents: which road, which way', () => {
     assert.deepEqual(road(northstar, 'Sr267 / Airport Rd'), { hw: 'SR-267', dir: '' });
     assert.equal(road(northstar, 'Us50 E / Sly Park Rd'), null);
   });
+  test('Palisades: I-80 first, then CA-89 in its own directions', () => {
+    assert.deepEqual(road(palisades, 'I80 E / Donner Pass Rd'), { hw: 'I-80', dir: 'East' });
+    assert.deepEqual(road(palisades, 'Sr89 S / Olympic Valley Rd'), { hw: 'SR-89', dir: 'South' });
+    assert.deepEqual(road(palisades, 'W River St', 'NB 89 JSO W RIVER ST'), { hw: 'SR-89', dir: 'North' });
+    assert.equal(road(palisades, 'Sr267 S / Northstar Dr'), null);
+  });
 });
 
 describe('Drive times: TomTom for Heavenly only, a Google Maps link for the others', () => {
   test('only Heavenly spends TomTom requests', () => {
-    assert.deepEqual(DESTINATIONS.map((d) => d.driveTimes), ['tomtom', 'maps', 'maps']);
+    assert.deepEqual(DESTINATIONS.map((d) => d.driveTimes), ['tomtom', 'maps', 'maps', 'maps']);
   });
   test('the link goes from home to the resort through the mountain pins, and back the other way round', () => {
     const out = new URL(L.mapsUrl(kirkwood, 'out')).searchParams;
