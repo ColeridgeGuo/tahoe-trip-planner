@@ -459,7 +459,9 @@ for (const dest of DESTINATIONS) {
   const prev = await published('snow');
   let snow = prev;
   let fetched = false; // a new forecast this run, not the last file again
-  if (!prev?.at || Date.now() - prev.at >= SNOW_EVERY_MS) {
+  // A resort the last file does not have (one just added to js/config.js) is not left waiting for the hour.
+  const lacks = (file) => DESTINATIONS.some((d) => !file?.resorts?.[d.id]);
+  if (!prev?.at || Date.now() - prev.at >= SNOW_EVERY_MS || lacks(prev)) {
     try {
       snow = { ...buildSnow(await get(omUrl(DESTINATIONS), { tries: 2 }), DESTINATIONS, files, Date.now(), prev), status: { ok: true, at: Date.now() } };
       fetched = true;
@@ -473,7 +475,7 @@ for (const dest of DESTINATIONS) {
   // leaves out one that has grown old (js/app.js).
   if (snow) {
     let ens = prev?.ens || null;
-    if (!ens?.at || Date.now() - ens.at >= ENS_EVERY_MS) {
+    if (!ens?.at || Date.now() - ens.at >= ENS_EVERY_MS || lacks(ens)) {
       try {
         ens = buildEns(await get(ensUrl(DESTINATIONS), { tries: 2 }), DESTINATIONS);
       } catch (e) {
@@ -504,8 +506,9 @@ for (const dest of DESTINATIONS) {
   const SEASON_EVERY_MS = 6 * 36e5;
   const prev = await published('season');
   let season = prev;
-  if (!prev?.at || Date.now() - prev.at >= SEASON_EVERY_MS) {
-    const ids = [...new Set(DESTINATIONS.flatMap((d) => (d.resort.snotel || []).map((x) => x.id)))];
+  const ids = [...new Set(DESTINATIONS.flatMap((d) => (d.resort.snotel || []).map((x) => x.id)))];
+  // Likewise a station the last file does not have (a resort just added) is asked for at once.
+  if (!prev?.at || Date.now() - prev.at >= SEASON_EVERY_MS || ids.some((id) => !prev.stations?.[id])) {
     try {
       const stations = seasonStations(await get(seasonUrl(ids), { tries: 2 }), ids);
       if (!Object.keys(stations).length) throw new Error('no readings in the answer');
